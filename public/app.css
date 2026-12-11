@@ -1728,11 +1728,11 @@ tbody tr { transition: background-color .12s var(--ease); }
 tbody tr:hover { background: #f8fbff; }
 tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 td strong, td small, th small { overflow-wrap: anywhere; }
-.student-identity {
+.student-identity, .assignment-identity {
   min-width: 11rem;
   white-space: nowrap;
 }
-.student-identity strong, .student-identity small { overflow-wrap: normal; }
+:is(.student-identity, .assignment-identity) :is(strong, small) { overflow-wrap: normal; }
 td small, th small {
   display: block;
   color: var(--muted);

@@ -56,7 +56,11 @@
           <thead><tr><th scope="col">Tugas</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
             <% for (const item of assignments) { %>
-              <tr><td><strong><%= item.title %></strong><small><%= item.class_name || 'Semua kelas' %> · <%= formatDate(item.due_at) %> · <%= formatSubmissionMode(item.submission_mode) %></small></td>
+              <tr>
+                <th class="assignment-identity" scope="row">
+                  <strong><%= item.title %></strong>
+                  <small><%= item.class_name || 'Semua kelas' %> · <%= formatDate(item.due_at) %> · <%= formatSubmissionMode(item.submission_mode) %></small>
+                </th>
                 <td><span class="badge <%= item.published ? 'success' : 'gray' %>"><%= item.published ? 'Terbit' : 'Draf' %></span></td>
                 <td><a class="count-pill" href="/admin/pengumpulan?tugas=<%= item.id %>" aria-label="Lihat pengumpulan <%= item.title %>"><%= item.submission_count %></a></td>
                 <td><div class="actions row-actions">
