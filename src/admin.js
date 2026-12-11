@@ -451,18 +451,29 @@ export function adminRoutes(db, drive, cleanup) {
     const assignment = idValue(req.query.tugas);
     const q = filter(req);
     const page = pageNumber(req);
-    const [submissions, assignments, students] = await Promise.all([
+    const [submissions, assignments, students, progressByClass] = await Promise.all([
       rows(db, `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND (? = '' OR st.class_name = ?)
         AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, a.title))
         ORDER BY s.id DESC LIMIT 31 OFFSET ?`, [assignment, assignment, scope, scope, q, q, q, q, (page - 1) * 30]),
-      rows(db, `SELECT id, title FROM assignments a WHERE ? = '' OR a.class_name IS NULL OR a.class_name = ?
+      rows(db, `SELECT a.id, a.title, a.published, a.class_name FROM assignments a
+        WHERE ? = '' OR a.class_name IS NULL OR a.class_name = ? OR a.id = ?
         OR EXISTS (SELECT 1 FROM submissions s JOIN students st ON st.id = s.student_id
-          WHERE s.assignment_id = a.id AND st.class_name = ?) ORDER BY id DESC`, [scope, scope, scope]),
-      rows(db, "SELECT id, nisn, name FROM students WHERE ? = '' OR class_name = ? ORDER BY name, nisn", [scope, scope])
+          WHERE s.assignment_id = a.id AND st.class_name = ?) ORDER BY a.id DESC`, [scope, scope, assignment, scope]),
+      rows(db, "SELECT id, nisn, name FROM students WHERE ? = '' OR class_name = ? ORDER BY name, nisn", [scope, scope]),
+      rows(db, `SELECT st.class_name, COUNT(*) AS target, COUNT(s.id) AS collected
+        FROM students st JOIN assignments a ON a.published = 1 AND (a.class_name IS NULL OR a.class_name = st.class_name)
+        LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = st.id
+        WHERE st.active = 1 AND (? = '' OR st.class_name = ?) AND (? IS NULL OR a.id = ?)
+        GROUP BY st.class_name ORDER BY st.class_name`, [scope, scope, assignment, assignment])
     ]);
+    const progress = progressByClass.reduce((summary, item) => ({
+      target: summary.target + Number(item.target),
+      collected: summary.collected + Number(item.collected)
+    }), { target: 0, collected: 0 });
     res.render('admin-submissions', {
       title: 'Pengumpulan', submissions: submissions.slice(0, 30), assignments, students, assignment, q, page,
-      nextPage: submissions.length > 30
+      nextPage: submissions.length > 30, progress, progressByClass,
+      selectedTask: assignments.find(task => task.id === assignment)
     });
   });
   router.get('/pengumpulan/:id', findId, async (req, res) => {

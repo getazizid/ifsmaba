@@ -615,6 +615,37 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(componentsNext, /Paginasi komponen 31/);
   assert.doesNotMatch(componentsNext, /Paginasi komponen 1</);
 
+  const [published, draft] = await Promise.all([
+    rows(db, "INSERT INTO assignments (title, description, class_name, published) VALUES ('Tugas Progres', 'Uji', 'XI-Progres', 1)"),
+    rows(db, "INSERT INTO assignments (title, description, class_name, published) VALUES ('Draf Progres', 'Uji', 'XI-Progres', 0)")
+  ]);
+  const progressStudents = [];
+  for (const [nisn, className, active] of [
+    ['0000080101', 'XI-Progres', 1], ['0000080102', 'XI-Progres', 1],
+    ['0000080103', 'XI-Progres', 0], ['0000080104', 'XI-Pembanding', 1]
+  ]) {
+    const result = await rows(db, 'INSERT INTO students (nisn, name, class_name, active) VALUES (?, ?, ?, ?)',
+      [nisn, 'Siswa Progres', className, active]);
+    progressStudents.push(result.insertId);
+  }
+  const addProgressAnswer = studentId => rows(db,
+    "INSERT INTO submissions (assignment_id, student_id, note, submitted_at) VALUES (?, ?, 'Uji', UTC_TIMESTAMP())",
+    [published.insertId, studentId]);
+  await addProgressAnswer(progressStudents[0]);
+  await addProgressAnswer(progressStudents[2]);
+  const progressPath = '/admin/pengumpulan?tugas=' + published.insertId;
+  const progress = await admin.page(progressPath + '&kelas=XI-Progres&q=tidak-cocok');
+  assert.match(progress, /<progress class="submission-progress-bar" max="2" value="1"/);
+  assert.match(progress, /Belum lengkap/);
+  assert.match(progress, new RegExp('name="tugas" value="' + published.insertId + '"'));
+  assert.match(progress, /Tidak ada pengumpulan yang cocok/);
+  assert.match(await admin.page(progressPath + '&kelas=XI-Pembanding'), /Belum ada target pengumpulan untuk filter ini/);
+  assert.match(await admin.page('/admin/pengumpulan?kelas=XI-Progres&tugas=' + draft.insertId), /Tugas masih draf/);
+  await addProgressAnswer(progressStudents[1]);
+  const complete = await admin.page(progressPath + '&kelas=');
+  assert.match(complete, /<progress class="submission-progress-bar" max="2" value="2"/);
+  assert.match(complete, /Semua terkumpul/);
+
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');
   assert.equal((await otherStudent.request('/siswa')).status, 200);

@@ -1,0 +1,41 @@
+<%
+  const { collected, target } = progress;
+  const remaining = target - collected;
+  const percent = target ? Math.floor(collected * 100 / target) : 0;
+  const taskLabel = assignment ? (selectedTask?.title || 'Tugas tidak ditemukan') : 'Semua tugas terbit';
+%>
+<section class="submission-progress" aria-labelledby="submission-progress-title">
+  <header class="submission-progress-heading">
+    <div>
+      <h3 id="submission-progress-title">Progres pengumpulan</h3>
+      <p class="muted"><%= selectedClass || 'Semua kelas' %> · <%= taskLabel %></p>
+    </div>
+    <% if (target) { %>
+      <span class="badge <%= remaining ? 'warning' : 'success' %>"><%= remaining ? 'Belum lengkap' : 'Semua terkumpul' %></span>
+    <% } %>
+  </header>
+  <% if (target) { %>
+    <div class="submission-progress-total">
+      <strong class="tabular"><%= formatNumber(collected) %> <small>/ <%= formatNumber(target) %></small></strong>
+      <span class="tabular"><%= percent %>%</span>
+    </div>
+    <progress class="submission-progress-bar" max="<%= target %>" value="<%= collected %>" aria-label="Pengumpulan masuk"><%= percent %>%</progress>
+    <ul class="submission-progress-legend">
+      <li><span aria-hidden="true"></span><strong><%= formatNumber(collected) %></strong> Terkumpul</li>
+      <li><span aria-hidden="true"></span><strong><%= formatNumber(remaining) %></strong> Belum</li>
+    </ul>
+    <% if (!selectedClass && progressByClass.length > 1) { %>
+      <ul class="submission-progress-classes" aria-label="Progres per kelas">
+        <% for (const item of progressByClass) { %>
+          <li>
+            <div><strong><%= item.class_name %></strong><span class="tabular"><%= formatNumber(item.collected) %> / <%= formatNumber(item.target) %></span></div>
+            <progress class="submission-progress-bar" max="<%= item.target %>" value="<%= item.collected %>" aria-label="Pengumpulan <%= item.class_name %>"></progress>
+          </li>
+        <% } %>
+      </ul>
+    <% } %>
+    <p class="muted submission-progress-note"><%= assignment ? 'Dihitung dari siswa aktif yang mendapat tugas ini.' : 'Dihitung per siswa aktif dan tugas terbit yang berlaku baginya.' %></p>
+  <% } else { %>
+    <p class="muted"><%= selectedTask && !selectedTask.published ? 'Tugas masih draf. Progres tersedia setelah tugas diterbitkan.' : 'Belum ada target pengumpulan untuk filter ini.' %></p>
+  <% } %>
+</section>

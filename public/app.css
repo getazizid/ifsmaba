@@ -1819,6 +1819,45 @@ progress {
 progress::-webkit-progress-bar { background: var(--gray-bg); border-radius: 999px; }
 progress::-webkit-progress-value { background: linear-gradient(90deg, var(--primary) 0%, #3783f6 100%); border-radius: 999px; }
 
+.submission-progress {
+  display: grid;
+  gap: .7rem;
+  margin-bottom: 1rem;
+  padding: clamp(.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+.submission-progress-heading, .submission-progress-total, .submission-progress-classes li > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .35rem .75rem;
+}
+.submission-progress-heading p { margin-top: .2rem; font-size: .86rem; overflow-wrap: anywhere; }
+.submission-progress-total > strong { font-size: 1.75rem; line-height: 1.1; }
+.submission-progress-total small { color: var(--muted); font-size: .95rem; }
+.submission-progress-total > span { color: var(--success-ink); font-weight: 750; }
+.submission-progress-bar {
+  height: .8rem;
+  margin: 0;
+  background: var(--warning-bg);
+  accent-color: var(--success-ink);
+}
+.submission-progress-bar::-webkit-progress-bar { background: var(--warning-bg); }
+.submission-progress-bar::-webkit-progress-value { background: var(--success-ink); }
+.submission-progress-bar::-moz-progress-bar { background: var(--success-ink); border-radius: 999px; }
+.submission-progress-legend, .submission-progress-classes { list-style: none; padding: 0; }
+.submission-progress-legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .85rem; }
+.submission-progress-legend li { display: flex; align-items: center; gap: .35rem; }
+.submission-progress-legend li span { width: .62rem; height: .62rem; border-radius: .25rem; background: var(--success-ink); }
+.submission-progress-legend li:last-child span { background: var(--warning-bg); border: 1px solid var(--warning-border); }
+.submission-progress-classes { display: grid; gap: .65rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.submission-progress-classes li { display: grid; gap: .3rem; font-size: .85rem; overflow-wrap: anywhere; }
+.submission-progress-classes .submission-progress-bar { height: .5rem; }
+.submission-progress-note { font-size: .8rem; }
+
 .grade-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
