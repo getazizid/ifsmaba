@@ -1971,12 +1971,30 @@ dd { margin: .15rem 0 0; font-weight: 540; color: var(--ink); }
   .container, .single-wrap { width: calc(100% - 1.5rem); }
   .topbar-wrap { position: static; }
   .topbar { flex-wrap: wrap; min-height: 4rem; gap: .65rem; }
-  .topbar-actions, .filter-tabs {
+  .student-topbar { flex-wrap: nowrap; gap: .5rem; }
+  .student-topbar .brand { flex: 1; gap: .4rem; }
+  .student-topbar .brand > span:last-child { min-width: 0; }
+  .student-topbar .brand-icon { flex-basis: 1.875rem; height: 1.875rem; border-radius: .6rem; }
+  .student-topbar .brand-svg { width: 1.1rem; height: 1.1rem; }
+  .student-topbar .brand strong { font-size: .9rem; }
+  .student-topbar .brand small { font-size: .68rem; }
+  .student-topbar .brand :is(strong, small) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .student-topbar .topbar-actions { flex: none; flex-wrap: nowrap; gap: .3rem; }
+  .student-topbar .topbar-actions .button {
+    min-height: 2.75rem;
+    padding-inline: .375rem;
+    font-size: .78rem;
+    white-space: nowrap;
+  }
+  .filter-tabs {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
   }
-  .topbar-actions .button { width: 100%; min-height: 2.75rem; }
   .filter-tab { justify-content: center; min-height: 2.75rem; white-space: normal; }
   .workspace { padding: 1rem .85rem; }
   .sidebar nav .menu-icon { display: none; }

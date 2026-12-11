@@ -1,6 +1,6 @@
 <%- include('partials/head', { shell: 'portal' }) %>
 <div class="topbar-wrap">
-  <header class="topbar container">
+  <header class="topbar student-topbar container">
     <%- include('partials/brand', { href: '/siswa' }) %>
     <div class="topbar-actions">
       <a class="button secondary" href="/siswa/kata-sandi">Ubah kata sandi</a>
@@ -19,7 +19,7 @@
   <header class="student-heading">
     <div>
       <p class="eyebrow">Kelas <%= student.class_name %></p>
-      <h1>Tugas <%= student.name %></h1>
+      <h1><%= student.name %></h1>
       <p class="student-heading-sub"><%= submitted %> dari <%= assignments.length %> tugas sudah dikumpulkan.</p>
     </div>
     <div class="student-progress-card">
