@@ -64,33 +64,41 @@
       <details class="grade-breakdown" open>
         <summary>Rincian komponen nilai (<%= components.length %>)</summary>
         <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Komponen</th>
-                <th scope="col">Bobot</th>
-                <th scope="col">Nilai</th>
-                <th scope="col">Kontribusi</th>
-                <th scope="col">Catatan</th>
+          <table class="student-grade-table" role="table" aria-label="Rincian komponen nilai">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Komponen</th>
+                <th scope="col" role="columnheader">Bobot</th>
+                <th scope="col" role="columnheader">Nilai</th>
+                <th scope="col" role="columnheader">Kontribusi</th>
+                <th scope="col" role="columnheader">Catatan</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               <% for (const item of components) { %>
-                <tr>
-                  <td>
-                    <strong><%= item.name %></strong>
+                <tr role="row">
+                  <th class="student-grade-component" scope="row" role="rowheader">
+                    <%= item.name %>
                     <% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %>
+                  </th>
+                  <td class="tabular" role="cell">
+                    <span class="student-grade-label" aria-hidden="true">Bobot</span>
+                    <%= formatNumber(item.weight) %>%
                   </td>
-                  <td class="tabular"><%= formatNumber(item.weight) %>%</td>
-                  <td class="tabular">
+                  <td class="tabular" role="cell">
+                    <span class="student-grade-label" aria-hidden="true">Nilai</span>
                     <% if (item.score == null) { %>
                       <span class="badge gray">Belum dinilai</span>
                     <% } else { %>
                       <strong><%= formatNumber(item.score) %></strong>
                     <% } %>
                   </td>
-                  <td class="tabular"><%= item.weighted == null ? '—' : formatNumber(item.weighted) %></td>
-                  <td>
+                  <td class="tabular" role="cell">
+                    <span class="student-grade-label" aria-hidden="true">Kontribusi</span>
+                    <%= item.weighted == null ? '—' : formatNumber(item.weighted) %>
+                  </td>
+                  <td class="student-grade-note" role="cell">
+                    <span class="student-grade-label" aria-hidden="true">Catatan</span>
                     <% if (item.score_note) { %>
                       <div class="score-note preserve"><%= item.score_note %></div>
                     <% } else { %>
