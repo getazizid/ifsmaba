@@ -20,11 +20,10 @@
     <div>
       <p class="eyebrow">Kelas <%= student.class_name %></p>
       <h1><%= student.name %></h1>
-      <p class="student-heading-sub"><%= submitted %> dari <%= assignments.length %> tugas sudah dikumpulkan.</p>
     </div>
     <div class="student-progress-card">
       <div class="student-progress-top">
-        <span>Progres pengumpulan</span>
+        <span><%= submitted %>/<%= assignments.length %> tugas terkumpul</span>
         <strong class="tabular"><%= progressPct %>%</strong>
       </div>
       <div class="progress-track" aria-hidden="true">
@@ -43,12 +42,10 @@
       <div class="student-grade-info">
         <h2 id="student-grade-title">Total nilai</h2>
         <% if (grade.assessed) { %>
-          <p class="muted">Bobot yang sudah dinilai <%= formatNumber(grade.assessed) %>% dari 100%.</p>
+          <p class="muted">Bobot dinilai: <%= formatNumber(grade.assessed) %>%</p>
           <div class="grade-meter" aria-hidden="true">
             <div class="grade-meter-fill" style="width: <%= assessedPct %>%"></div>
           </div>
-        <% } else { %>
-          <p class="muted">Nilai akan muncul setelah admin memasukkan penilaian.</p>
         <% } %>
       </div>
       <div class="student-grade-result">
@@ -61,8 +58,8 @@
       </div>
     </div>
     <% if (components.length) { %>
-      <details class="grade-breakdown" open>
-        <summary>Rincian komponen nilai (<%= components.length %>)</summary>
+      <details class="grade-breakdown">
+        <summary>Rincian nilai (<%= components.length %>)</summary>
         <div class="table-wrap">
           <table class="student-grade-table" role="table" aria-label="Rincian komponen nilai">
             <thead role="rowgroup">
@@ -133,9 +130,9 @@
         const status = assignment.submitted_at ? 'submitted' : (assignment.closed ? 'closed' : 'open');
       %>
         <article class="panel assignment" data-assignment-card data-status="<%= status %>">
-          <header class="section-heading">
-            <div>
-              <h2><%= assignment.title %></h2>
+          <header class="assignment-heading">
+            <h2><%= assignment.title %></h2>
+            <div class="assignment-meta">
               <p class="assignment-due">
                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -144,14 +141,14 @@
                 </svg>
                 <span><%= formatDate(assignment.due_at) %></span>
               </p>
+              <% if (assignment.submitted_at) { %>
+                <span class="badge success">Terkumpul</span>
+              <% } else if (assignment.closed) { %>
+                <span class="badge gray">Ditutup</span>
+              <% } else { %>
+                <span class="badge accent">Terbuka</span>
+              <% } %>
             </div>
-            <% if (assignment.submitted_at) { %>
-              <span class="badge success">Terkumpul</span>
-            <% } else if (assignment.closed) { %>
-              <span class="badge gray">Ditutup</span>
-            <% } else { %>
-              <span class="badge accent">Terbuka</span>
-            <% } %>
           </header>
           <p class="preserve"><%= assignment.description %></p>
           <% if (assignment.submitted_at) {
@@ -188,8 +185,8 @@
                 <%- csrfField %>
                 <% if (mode === 'image_or_note') { %>
                   <div class="submit-modes" role="group" aria-label="Cara pengumpulan" data-submit-mode-group>
-                    <button class="submit-mode" type="button" data-submit-mode="image" aria-pressed="true">Foto / Gambar</button>
-                    <button class="submit-mode" type="button" data-submit-mode="note" aria-pressed="false">Catatan / Tautan saja</button>
+                    <button class="submit-mode" type="button" data-submit-mode="image" aria-pressed="true">Foto / gambar</button>
+                    <button class="submit-mode" type="button" data-submit-mode="note" aria-pressed="false">Catatan / tautan</button>
                   </div>
                 <% } else { %>
                   <p class="submission-mode-hint">
@@ -214,8 +211,8 @@
                               <line x1="12" y1="3" x2="12" y2="15"/>
                             </svg>
                           </span>
-                          <strong>Pilih atau seret foto jawaban ke sini</strong>
-                          <span>JPG, PNG, atau WebP · Maksimal 5 MB</span>
+                          <strong>Pilih atau seret foto</strong>
+                          <span>JPG, PNG, WebP · Maks. 5 MB</span>
                         </div>
                         <div class="upload-preview" data-upload-preview hidden>
                           <img data-upload-thumb alt="">
@@ -236,7 +233,7 @@
                     </div>
                   </div>
                 <% } %>
-                <label><%= mode === 'image_required' ? 'Catatan (opsional)' : 'Catatan / tautan jawaban' %><textarea name="note" rows="3" maxlength="1000" <%= mode === 'note_only' ? 'required' : '' %> placeholder="<%= mode === 'image_required' ? 'Tambahkan keterangan singkat jika perlu' : 'Tempel tautan hasil jawaban (Google Drive, Canva, Colab, dll.) atau tulis catatan' %>"></textarea></label>
+                <label><%= mode === 'image_required' ? 'Catatan (opsional)' : 'Catatan / tautan jawaban' %><textarea name="note" rows="3" maxlength="1000" <%= mode === 'note_only' ? 'required' : '' %> placeholder="<%= mode === 'image_required' ? 'Tambahkan keterangan' : 'Tulis catatan atau tempel tautan' %>"></textarea></label>
                 <p class="upload-error" data-form-error role="alert" hidden></p>
                 <button class="button primary" type="submit">Kumpulkan tugas</button>
               </form>

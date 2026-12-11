@@ -991,7 +991,6 @@ body.auth-shell { background: var(--surface); }
 }
 .student-heading .eyebrow { color: #a9d0ff; margin-bottom: .45rem; }
 .student-heading h1 { color: #fff; font-size: clamp(1.65rem, 3.2vw, 2.35rem); }
-.student-heading-sub { margin-top: .45rem; color: #dbeaff; font-size: .96rem; }
 .student-progress-card {
   padding: 1rem 1.1rem;
   border-radius: var(--radius-lg);
@@ -1166,12 +1165,18 @@ body.auth-shell { background: var(--surface); }
 .assignment:hover { box-shadow: var(--shadow-md); }
 .assignment[data-status="submitted"] { border-top-color: #198754; }
 .assignment[data-status="closed"] { border-top-color: #9bb0c9; }
-.assignment .section-heading { margin-bottom: 0; align-items: flex-start; }
+.assignment-heading { display: grid; gap: .45rem; }
+.assignment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .35rem .65rem;
+}
 .assignment-due {
   display: inline-flex;
   align-items: center;
   gap: .35rem;
-  margin-top: .3rem;
   font-size: .85rem;
   color: var(--muted);
 }
@@ -1990,12 +1995,45 @@ dd { margin: .15rem 0 0; font-weight: 540; color: var(--ink); }
     font-size: .78rem;
     white-space: nowrap;
   }
+  .student-workspace { gap: .85rem; padding-block: 1rem 2rem; }
+  .student-heading { gap: .75rem; padding: 1rem; }
+  .student-progress-card { gap: .45rem; padding: .65rem .75rem; }
+  .student-pills { gap: .3rem; font-size: .74rem; }
+  .student-pills span { padding-inline: .4rem; }
+  .student-grade, .student-grade-top { gap: .65rem; }
+  .student-grade-info { flex: 1 1 9rem; min-width: 0; }
   .filter-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
+    min-width: 0;
+    gap: .2rem;
+    padding: .25rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
   }
-  .filter-tab { justify-content: center; min-height: 2.75rem; white-space: normal; }
+  .filter-tab {
+    position: relative;
+    flex: 1 0 auto;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: .35rem .35rem;
+    border-radius: var(--radius-sm);
+    border-color: transparent;
+    font-size: .78rem;
+    white-space: nowrap;
+    box-shadow: none;
+  }
+  .filter-tab-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .filter-tab:focus-visible { outline-offset: -2px; }
+  .assignments, .assignment { gap: .7rem; }
+  .assignment-due { font-size: .8rem; }
+  .assignment .dropzone { padding: .8rem .65rem; }
   .workspace { padding: 1rem .85rem; }
   .sidebar nav .menu-icon { display: none; }
   .stats { gap: .65rem; }

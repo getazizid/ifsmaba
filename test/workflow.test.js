@@ -337,7 +337,7 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(await admin.page('/admin/nilai?q=XI-A'), /<td>20<\/td>/);
   const partialGrade = await student.page('/siswa');
   assert.match(partialGrade, /<strong>20<small> \/ 100<\/small>/);
-  assert.match(partialGrade, /Bobot yang sudah dinilai 25% dari 100%/);
+  assert.match(partialGrade, /Bobot dinilai: 25%/);
   assert.match(partialGrade, /Sementara/);
   await otherStudent.page('/');
   await otherStudent.post('/masuk', { nisn: '0012345679', password: '0012345679' });
