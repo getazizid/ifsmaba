@@ -8,7 +8,7 @@
     </div>
   </header>
 </div>
-<main id="konten" class="container student-workspace">
+<main id="konten" class="container student-workspace" data-live-endpoint="/siswa/updates">
   <%
     const submitted = assignments.filter(item => item.submitted_at).length;
     const closedCount = assignments.filter(item => !item.submitted_at && item.closed).length;
@@ -16,7 +16,7 @@
     const progressPct = assignments.length ? Math.round((submitted / assignments.length) * 100) : 0;
     const assessedPct = Math.max(0, Math.min(100, Number(grade.assessed) || 0));
   %>
-  <header class="student-heading">
+  <header class="student-heading" data-live-region="student-progress">
     <div>
       <p class="eyebrow">Kelas <%= student.class_name %></p>
       <h1><%= student.name %></h1>
@@ -37,7 +37,7 @@
     </div>
   </header>
   <%- include('partials/flash') %>
-  <section class="panel student-grade" aria-labelledby="student-grade-title">
+  <section class="panel student-grade" aria-labelledby="student-grade-title" data-live-region="student-grade">
     <div class="student-grade-top">
       <div class="student-grade-info">
         <h2 id="student-grade-title">Total nilai</h2>
@@ -110,6 +110,7 @@
       </details>
     <% } %>
   </section>
+  <div class="student-tasks" data-live-region="student-tasks">
   <% if (assignments.length) { %>
     <div class="filter-tabs" role="group" aria-label="Filter status tugas" data-assignment-filters>
       <button class="filter-tab" type="button" data-assignment-filter="all" aria-pressed="true">
@@ -246,6 +247,8 @@
   <% } else { %>
     <div class="panel empty">Belum ada tugas yang tersedia untuk kelasmu.</div>
   <% } %>
+  </div>
 </main>
+<script src="<%= assets['live.js'] %>" defer></script>
 <script src="<%= assets['student.js'] %>" defer></script>
 <%- include('partials/footer') %>

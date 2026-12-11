@@ -18,6 +18,7 @@ function form(back, operation, errorBack = back) {
     const location = typeof back === 'function' ? back(req) : back;
     try {
       const message = await operation(req);
+      req.app.locals.live.publish();
       flash(req, 'success', message);
       res.redirect(303, location);
     } catch (error) {
@@ -330,6 +331,7 @@ export function adminRoutes(db, drive, cleanup) {
     res.redirect(303, '/admin');
   });
   router.use(requireRole('admin'));
+  router.get('/updates', (req, res) => req.app.locals.live.subscribe(req, res));
   router.use(async (req, res, next) => {
     const menus = ['/tugas', '/siswa', '/pengumpulan', '/nilai/komponen', '/nilai'];
     const menu = menus.find(path => req.path === path || req.path.startsWith(path + '/'));
@@ -337,8 +339,9 @@ export function adminRoutes(db, drive, cleanup) {
     if (req.method === 'GET' && menu && (req.path === menu || /^\/(tugas|siswa|nilai\/komponen)\/\d+$/.test(req.path))) {
       const classes = await rows(db, 'SELECT DISTINCT class_name FROM students ORDER BY class_name');
       const exists = value => value === '' || classes.some(item => item.class_name === value);
-      if (typeof req.query.kelas === 'string' && exists(req.query.kelas)) req.session.classFilter = req.query.kelas;
-      req.selectedClass = exists(req.session.classFilter) ? req.session.classFilter : classes[0]?.class_name || '';
+      const requested = typeof req.query.kelas === 'string' && exists(req.query.kelas) ? req.query.kelas : null;
+      if (requested !== null && req.get('X-Portal-Live') !== '1') req.session.classFilter = requested;
+      req.selectedClass = requested ?? (exists(req.session.classFilter) ? req.session.classFilter : classes[0]?.class_name || '');
       res.locals.classMenu = '/admin' + menu;
       res.locals.classOptions = classes;
       res.locals.selectedClass = req.selectedClass;
@@ -513,6 +516,7 @@ export function adminRoutes(db, drive, cleanup) {
     const isJson = req.accepts(['html', 'json']) === 'json';
     try {
       const { score, note } = await saveSubmissionGrade(db, req);
+      req.app.locals.live.publish();
       if (isJson) return res.json(note ? { message: 'Nilai disimpan.', score, note } : { message: 'Nilai disimpan.', score });
       flash(req, 'success', 'Nilai disimpan.');
       res.redirect(303, back);

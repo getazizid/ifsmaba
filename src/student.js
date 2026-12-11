@@ -68,6 +68,7 @@ export function studentRoutes(db, drive, cleanup) {
     next();
   });
 
+  router.get('/siswa/updates', (req, res) => req.app.locals.live.subscribe(req, res));
   router.get(passwordPath, (_req, res) => res.render('student-password', { title: 'Ubah kata sandi' }));
 
   router.post(passwordPath, csrf, loginLimit({ keyGenerator: req => String(req.student.id) }), async (req, res) => {
@@ -147,6 +148,7 @@ export function studentRoutes(db, drive, cleanup) {
         for (const driveId of driveIds) await queueDriveRemoval(conn, driveId);
       });
       void cleanup();
+      req.app.locals.live.publish(req.student.id);
       flash(req, 'success', 'Jawaban dihapus. Kamu bisa mengirim ulang sebelum tenggat.');
       res.redirect(303, '/siswa');
     } catch (error) {
@@ -197,6 +199,7 @@ export function studentRoutes(db, drive, cleanup) {
         }
         committing = true;
         await conn.commit();
+        req.app.locals.live.publish(req.student.id);
         flash(req, 'success', 'Tugas berhasil dikumpulkan.');
         res.redirect(303, '/siswa');
       } catch (error) {

@@ -103,7 +103,7 @@ function setOriginalSize(viewer, expanded) {
   viewer.querySelector('[data-image-frame]').scrollTo(0, 0);
 }
 
-for (const viewer of document.querySelectorAll('[data-inline-image]')) {
+function initInlineImage(viewer) {
   viewer.querySelector('[data-image-toggle]').addEventListener('click', () => {
     setOriginalSize(viewer, !viewer.classList.contains('image-original'));
   });
@@ -115,13 +115,13 @@ function updateScoreInput(form) {
   if (form.elements.note) form.elements.note.value = selected?.dataset.note || '';
 }
 
-for (const form of document.querySelectorAll('[data-submission-grade]')) {
+function initGradeInput(form) {
   form.elements.component_id.addEventListener('change', () => updateScoreInput(form));
 }
 
-const review = document.getElementById('submission-preview');
-if (review) {
-  const answers = Array.from(document.querySelectorAll('[data-review-trigger]'));
+function initReview(review) {
+  if (!review) return;
+  const answers = Array.from(review.closest('main').querySelectorAll('[data-review-trigger]'));
   const previous = review.querySelector('[data-review-step="-1"]');
   const next = review.querySelector('[data-review-step="1"]');
   const image = review.querySelector('[data-review-image]');
@@ -354,17 +354,10 @@ if (review) {
   });
 }
 
-const scopeSelect = document.querySelector('.scope-bar select[name="kelas"]');
-if (scopeSelect?.form) {
-  scopeSelect.addEventListener('change', () => {
-    scopeSelect.form.requestSubmit();
-  });
-}
-
-for (const box of document.querySelectorAll('[data-file-drop]')) {
+function initAdminFileDrop(box) {
   const input = box.querySelector('input[type="file"]');
   const label = box.querySelector('[data-file-label]');
-  if (!input || !label) continue;
+  if (!input || !label) return;
   const fallback = label.textContent;
   input.addEventListener('change', () => {
     const files = Array.from(input.files || []);
@@ -384,14 +377,27 @@ for (const box of document.querySelectorAll('[data-file-drop]')) {
   });
 }
 
-const gradeTemplateSelect = document.querySelector('[data-grade-template-select]');
-const gradeTemplateLink = document.querySelector('[data-grade-template-link]');
-if (gradeTemplateSelect && gradeTemplateLink) {
-  gradeTemplateSelect.addEventListener('change', () => {
-    const id = gradeTemplateSelect.value;
-    gradeTemplateLink.href = id ? `/admin/nilai/template.xlsx?komponen=${encodeURIComponent(id)}` : '/admin/nilai/template.xlsx';
-  });
+function initAdminContent(root) {
+  initReview(root.querySelector('#submission-preview'));
+  for (const viewer of root.querySelectorAll('[data-inline-image]')) initInlineImage(viewer);
+  for (const form of root.querySelectorAll('[data-submission-grade]')) initGradeInput(form);
+  for (const box of root.querySelectorAll('[data-file-drop]')) initAdminFileDrop(box);
+
+  const scopeSelect = root.querySelector('.scope-bar select[name="kelas"]');
+  if (scopeSelect?.form) scopeSelect.addEventListener('change', () => scopeSelect.form.requestSubmit());
+
+  const gradeTemplateSelect = root.querySelector('[data-grade-template-select]');
+  const gradeTemplateLink = root.querySelector('[data-grade-template-link]');
+  if (gradeTemplateSelect && gradeTemplateLink) {
+    gradeTemplateSelect.addEventListener('change', () => {
+      const id = gradeTemplateSelect.value;
+      gradeTemplateLink.href = id ? `/admin/nilai/template.xlsx?komponen=${encodeURIComponent(id)}` : '/admin/nilai/template.xlsx';
+    });
+  }
 }
+
+initAdminContent(document);
+document.addEventListener('portal:updated', event => initAdminContent(event.target));
 
 for (const logoutForm of document.querySelectorAll('form[action="/keluar"]')) {
   logoutForm.addEventListener('submit', () => {

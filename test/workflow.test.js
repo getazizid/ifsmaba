@@ -54,10 +54,11 @@ test('Adapter Drive mengirim rahasia dari server dan memeriksa isi gambar', asyn
 function client(base) {
   let cookie = '';
   let token;
-  async function request(path, body, accept) {
+  async function request(path, body, accept, live = false) {
     const headers = new Headers({ 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '192.0.2.5' });
     if (cookie) headers.set('Cookie', cookie);
     if (accept) headers.set('Accept', accept);
+    if (live) headers.set('X-Portal-Live', '1');
     let method = 'GET';
     if (body) {
       method = 'POST';
@@ -256,10 +257,37 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(await student.page('/siswa'), /Drive uji gagal/);
   assert.equal((await rows(db, 'SELECT COUNT(*) AS count FROM submissions'))[0].count, 0);
   driveUnavailable = false;
-  await Promise.all([
-    student.post('/siswa/tugas/1/kirim', formData()),
-    student.post('/siswa/tugas/1/kirim', formData())
-  ]);
+  assert.equal((await client(base).request('/siswa/updates', undefined, 'text/event-stream')).status, 303);
+  assert.equal((await student.request('/admin/updates', undefined, 'text/event-stream')).status, 303);
+  const stream = await admin.request('/admin/updates', undefined, 'text/event-stream');
+  assert.match(stream.headers.get('content-type'), /^text\/event-stream/);
+  assert.equal(stream.headers.get('x-accel-buffering'), 'no');
+  const reader = stream.body.getReader();
+  try {
+    const nextEvent = async () => {
+      let timer;
+      try {
+        const { value } = await Promise.race([reader.read(), new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Error('Timed out waiting for portal update')), 3000);
+        })]);
+        return Buffer.from(value).toString();
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    assert.match(await nextEvent(), /retry:/);
+    await Promise.all([
+      student.post('/siswa/tugas/1/kirim', formData()),
+      student.post('/siswa/tugas/1/kirim', formData())
+    ]);
+    assert.match(await nextEvent(), /event: change\ndata: \{\}/);
+    const backgroundPage = await student.request('/siswa', undefined, undefined, true);
+    const message = /Tugas berhasil dikumpulkan|Tugas ini sudah kamu kumpulkan/;
+    assert.doesNotMatch(await backgroundPage.text(), message);
+    assert.match(await student.page('/siswa'), message);
+  } finally {
+    await reader.cancel();
+  }
   assert.match(await student.page('/siswa'), /Terkumpul/);
   assert.equal(files.size, 1);
   const [submission] = await rows(db, 'SELECT id, note FROM submissions');

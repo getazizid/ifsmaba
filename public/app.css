@@ -974,6 +974,7 @@ body.auth-shell { background: var(--surface); }
   gap: 1.25rem;
   padding: 1.65rem 0 3.5rem;
 }
+.student-tasks { display: grid; grid-template-columns: minmax(0, 1fr); gap: inherit; }
 .student-heading {
   position: relative;
   overflow: hidden;

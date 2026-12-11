@@ -21,7 +21,8 @@ try {
   const timer = setInterval(cleanup, 60_000);
   timer.unref();
   void cleanup();
-  const server = createApp(config, db, drive, cleanup).listen(config.port, config.host, () => {
+  const app = createApp(config, db, drive, cleanup);
+  const server = app.listen(config.port, config.host, () => {
     console.log(`${config.appName} berjalan di http://${config.host}:${config.port}`);
   });
   server.on('error', async error => {
@@ -32,6 +33,7 @@ try {
   });
   const stop = () => {
     clearInterval(timer);
+    app.locals.live.close();
     server.close(() => db.end().catch(() => { process.exitCode = 1; }));
   };
   process.once('SIGINT', stop);

@@ -11,6 +11,7 @@ import { formatDate, formatGender, formatNumber, formatSubmissionMode, idValue, 
 import { adminRoutes } from './admin.js';
 import { studentRoutes } from './student.js';
 import { driveCleanup } from './drive-cleanup.js';
+import { createLiveUpdates } from './live.js';
 
 export const cookieName = 'ruang_tugas';
 export const fieldToken = '<input type="hidden" name="_csrf" value="%token%">';
@@ -81,7 +82,8 @@ export function createApp(config, db, drive, cleanup = driveCleanup(db, drive)) 
   app.locals.formatNumber = formatNumber;
   app.locals.formatSubmissionMode = formatSubmissionMode;
   app.locals.linkifyText = linkifyText;
-  app.locals.assets = Object.fromEntries(['app.css', 'admin.js', 'password.js', 'student.js'].map(file => {
+  app.locals.live = createLiveUpdates();
+  app.locals.assets = Object.fromEntries(['app.css', 'admin.js', 'password.js', 'student.js', 'live.js'].map(file => {
     const version = createHash('sha256').update(readFileSync(new URL(file, publicDir))).digest('hex').slice(0, 12);
     return [file, `/assets/${file}?v=${version}`];
   }));
@@ -116,8 +118,9 @@ export function createApp(config, db, drive, cleanup = driveCleanup(db, drive)) 
     res.locals.user = req.session.user;
     res.locals.activePath = req.path;
     res.locals.addOpen = req.query.tambah === '1';
-    res.locals.flash = req.session.flash;
-    if (req.method === 'GET' && req.session.flash) delete req.session.flash;
+    const liveRequest = req.get('X-Portal-Live') === '1' || req.accepts(['html', 'text/event-stream']) === 'text/event-stream';
+    res.locals.flash = liveRequest ? null : req.session.flash;
+    if (req.method === 'GET' && !liveRequest && req.session.flash) delete req.session.flash;
     if (req.method === 'POST' && req.get('Sec-Fetch-Site') === 'cross-site') {
       return res.status(403).render('error', {
         title: 'Permintaan ditolak', message: 'Kirim formulir dari halaman aplikasi.'

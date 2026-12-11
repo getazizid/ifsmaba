@@ -55,8 +55,8 @@ for (const logoutForm of document.querySelectorAll('form[action="/keluar"]')) {
 }
 
 // Persist grade breakdown open/collapsed state
-const gradeDetails = document.querySelector('.grade-breakdown');
-if (gradeDetails) {
+function initGradeDetails(gradeDetails) {
+  if (!gradeDetails) return;
   const savedGradeOpen = readStore('grade_open');
   if (savedGradeOpen === 'false') gradeDetails.open = false;
   else if (savedGradeOpen === 'true') gradeDetails.open = true;
@@ -66,11 +66,11 @@ if (gradeDetails) {
 }
 
 // Assignment filter tabs with persistence
-const filterBar = document.querySelector('[data-assignment-filters]');
-if (filterBar) {
+function initAssignmentFilters(filterBar) {
+  if (!filterBar) return;
   const buttons = Array.from(filterBar.querySelectorAll('[data-assignment-filter]'));
-  const cards = Array.from(document.querySelectorAll('[data-assignment-card]'));
-  const emptyNotice = document.querySelector('[data-filter-empty]');
+  const cards = Array.from(filterBar.parentElement.querySelectorAll('[data-assignment-card]'));
+  const emptyNotice = filterBar.parentElement.querySelector('[data-filter-empty]');
 
   function applyFilter(filter, persist = true) {
     let visible = 0;
@@ -86,7 +86,7 @@ if (filterBar) {
     if (persist) writeStore('filter', filter);
   }
 
-  const savedFilter = readStore('filter');
+  const savedFilter = readStore('filter') || buttons.find(button => button.getAttribute('aria-pressed') === 'true')?.dataset.assignmentFilter;
   if (savedFilter && buttons.some(btn => btn.dataset.assignmentFilter === savedFilter)) {
     applyFilter(savedFilter, false);
   }
@@ -99,7 +99,7 @@ if (filterBar) {
 }
 
 // Multi-image upload slots, mode switching, draft persistence, and submit guard
-for (const form of document.querySelectorAll('[data-upload-form]')) {
+function initStudentUpload(form) {
   const details = form.closest('details.upload');
   const draftKey = `draft_${form.getAttribute('action') || ''}`;
   const zone = form.querySelector('[data-upload-zone]');
@@ -380,3 +380,12 @@ for (const form of document.querySelectorAll('[data-upload-form]')) {
     }
   });
 }
+
+function initStudentContent(root) {
+  initGradeDetails(root.querySelector('.grade-breakdown'));
+  initAssignmentFilters(root.querySelector('[data-assignment-filters]'));
+  for (const form of root.querySelectorAll('[data-upload-form]')) initStudentUpload(form);
+}
+
+initStudentContent(document);
+document.addEventListener('portal:updated', event => initStudentContent(event.target));
