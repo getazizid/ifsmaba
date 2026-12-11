@@ -2,9 +2,10 @@ import { Router } from 'express';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { csrf, failForm, findId, flash, loginLimit, requireRole, signIn } from './app.js';
-import { rows } from './db.js';
+import { rows, transaction } from './db.js';
 import { gradeSummary, hashPassword, textValue, UserError, verifyPassword } from './domain.js';
 import { imageExtensions, imageType, uploadImageForm } from './drive.js';
+import { queueDriveRemoval } from './drive-cleanup.js';
 
 const passwordPath = '/siswa/kata-sandi';
 
@@ -25,7 +26,7 @@ async function verifyStudentPassword(password, student) {
   return input.length === initial.length && timingSafeEqual(input, initial);
 }
 
-export function studentRoutes(db, drive) {
+export function studentRoutes(db, drive, cleanup) {
   const router = Router();
   const uploadLimit = rateLimit({
     windowMs: 15 * 60 * 1000, limit: 15,
@@ -123,6 +124,34 @@ export function studentRoutes(db, drive) {
       components,
       grade: gradeSummary(components)
     });
+  });
+
+  router.post('/siswa/tugas/:id/hapus', findId, csrf, async (req, res) => {
+    try {
+      await transaction(db, async conn => {
+        const [submission] = await rows(conn, `SELECT s.id, s.drive_id,
+          (a.due_at IS NOT NULL AND a.due_at <= UTC_TIMESTAMP()) AS closed
+          FROM submissions s JOIN assignments a ON a.id = s.assignment_id
+          JOIN students st ON st.id = s.student_id
+          WHERE s.assignment_id = ? AND s.student_id = ? AND st.active = 1 AND a.published = 1
+            AND (a.class_name IS NULL OR a.class_name = st.class_name) FOR UPDATE`, [req.recordId, req.student.id]);
+        if (!submission) throw new UserError('Jawaban tidak ditemukan.');
+        if (submission.closed) throw new UserError('Tenggat sudah lewat. Jawaban tidak bisa dihapus.');
+        const images = await rows(conn,
+          'SELECT drive_id FROM submission_images WHERE submission_id = ? FOR UPDATE', [submission.id]);
+        const deleted = await rows(conn, `DELETE FROM submissions WHERE id = ? AND EXISTS
+          (SELECT 1 FROM assignments WHERE id = ? AND (due_at IS NULL OR due_at > UTC_TIMESTAMP()))`,
+        [submission.id, req.recordId]);
+        if (!deleted.affectedRows) throw new UserError('Tenggat sudah lewat. Jawaban tidak bisa dihapus.');
+        const driveIds = new Set([submission.drive_id, ...images.map(image => image.drive_id)].filter(Boolean));
+        for (const driveId of driveIds) await queueDriveRemoval(conn, driveId);
+      });
+      void cleanup();
+      flash(req, 'success', 'Jawaban dihapus. Kamu bisa mengirim ulang sebelum tenggat.');
+      res.redirect(303, '/siswa');
+    } catch (error) {
+      failForm(req, res, error, '/siswa');
+    }
   });
 
   router.post('/siswa/tugas/:id/kirim', findId, uploadLimit, uploadImageForm, csrf,

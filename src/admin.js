@@ -34,6 +34,10 @@ function pageNumber(req) {
   return Math.min(idValue(req.query.page) || 1, 100000);
 }
 
+function pageResult(items, page) {
+  return { items: items.slice(0, 30), page, nextPage: items.length > 30 };
+}
+
 async function listStudents(db, req, grades = false) {
   const q = filter(req);
   const page = pageNumber(req);
@@ -131,7 +135,7 @@ async function componentWeight(db, className, exclude = null) {
 
 const submissionsSelect = `SELECT s.id, s.note, s.drive_id, s.image_type, s.submitted_at,
   (SELECT COUNT(*) FROM submission_images si WHERE si.submission_id = s.id) AS image_count,
-  st.id AS student_id, st.nisn, st.class_name,
+  st.id AS student_id, st.nisn, st.name AS student_name, st.class_name,
   a.title, a.id AS assignment_id FROM submissions s
   JOIN students st ON st.id = s.student_id JOIN assignments a ON a.id = s.assignment_id`;
 
@@ -405,15 +409,22 @@ export function adminRoutes(db, drive, cleanup) {
 
   async function showAssignments(req, res) {
     const scope = req.selectedClass;
+    const q = filter(req);
+    const page = pageNumber(req);
     const [assignments, [edit]] = await Promise.all([
       rows(db, `SELECT a.*, (SELECT COUNT(*) FROM submissions s JOIN students st ON st.id = s.student_id
         WHERE s.assignment_id = a.id AND (? = '' OR st.class_name = ?)) AS submission_count
-        FROM assignments a WHERE ? = '' OR a.class_name IS NULL OR a.class_name = ? ORDER BY a.id DESC`,
-      [scope, scope, scope, scope]),
+        FROM assignments a WHERE (? = '' OR a.class_name IS NULL OR a.class_name = ?)
+        AND (? = '' OR LOCATE(?, a.title) OR LOCATE(?, COALESCE(a.class_name, 'Semua kelas')))
+        ORDER BY a.id DESC LIMIT 31 OFFSET ?`,
+      [scope, scope, scope, scope, q, q, q, (page - 1) * 30]),
       req.recordId ? rows(db, 'SELECT * FROM assignments WHERE id = ?', [req.recordId]) : []
     ]);
     if (req.recordId && !edit) return missing(res);
-    res.render('admin-assignments', { title: 'Kelola tugas', edit, assignments, classes: res.locals.classOptions, dateInput });
+    const { items, nextPage } = pageResult(assignments, page);
+    res.render('admin-assignments', {
+      title: 'Kelola tugas', edit, assignments: items, q, page, nextPage, classes: res.locals.classOptions, dateInput
+    });
   }
 
   router.get('/tugas', showAssignments);
@@ -435,17 +446,19 @@ export function adminRoutes(db, drive, cleanup) {
   router.get('/pengumpulan', async (req, res) => {
     const scope = req.selectedClass;
     const assignment = idValue(req.query.tugas);
+    const q = filter(req);
     const page = pageNumber(req);
     const [submissions, assignments, students] = await Promise.all([
       rows(db, `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND (? = '' OR st.class_name = ?)
-        ORDER BY s.id DESC LIMIT 31 OFFSET ?`, [assignment, assignment, scope, scope, (page - 1) * 30]),
+        AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, a.title))
+        ORDER BY s.id DESC LIMIT 31 OFFSET ?`, [assignment, assignment, scope, scope, q, q, q, q, (page - 1) * 30]),
       rows(db, `SELECT id, title FROM assignments a WHERE ? = '' OR a.class_name IS NULL OR a.class_name = ?
         OR EXISTS (SELECT 1 FROM submissions s JOIN students st ON st.id = s.student_id
           WHERE s.assignment_id = a.id AND st.class_name = ?) ORDER BY id DESC`, [scope, scope, scope]),
-      rows(db, "SELECT id, nisn FROM students WHERE ? = '' OR class_name = ? ORDER BY nisn", [scope, scope])
+      rows(db, "SELECT id, nisn, name FROM students WHERE ? = '' OR class_name = ? ORDER BY name, nisn", [scope, scope])
     ]);
     res.render('admin-submissions', {
-      title: 'Pengumpulan', submissions: submissions.slice(0, 30), assignments, students, assignment, page,
+      title: 'Pengumpulan', submissions: submissions.slice(0, 30), assignments, students, assignment, q, page,
       nextPage: submissions.length > 30
     });
   });
@@ -453,7 +466,7 @@ export function adminRoutes(db, drive, cleanup) {
     const [[submission], assignments, students] = await Promise.all([
       rows(db, `${submissionsSelect} WHERE s.id = ?`, [req.recordId]),
       rows(db, 'SELECT id, title FROM assignments ORDER BY id DESC'),
-      rows(db, 'SELECT id, nisn FROM students ORDER BY nisn')
+      rows(db, 'SELECT id, nisn, name FROM students ORDER BY name, nisn')
     ]);
     if (!submission) return missing(res);
     const [components, images] = await Promise.all([
@@ -535,19 +548,24 @@ export function adminRoutes(db, drive, cleanup) {
 
   async function showComponents(req, res) {
     const scope = req.selectedClass;
+    const q = filter(req);
+    const page = pageNumber(req);
     const [components, assignments, [edit], capacity] = await Promise.all([
       rows(db, `SELECT c.*, a.title AS assignment_title,
         (SELECT COUNT(*) FROM scores s WHERE s.component_id = c.id) AS score_count
         FROM grade_components c LEFT JOIN assignments a ON a.id = c.assignment_id
-        WHERE ? = '' OR c.class_name IN ('', ?) ORDER BY c.class_name, c.id`, [scope, scope]),
+        WHERE (? = '' OR c.class_name IN ('', ?))
+          AND (? = '' OR LOCATE(?, c.name) OR LOCATE(?, COALESCE(NULLIF(c.class_name, ''), 'Semua kelas')) OR LOCATE(?, a.title))
+        ORDER BY c.class_name, c.id LIMIT 31 OFFSET ?`, [scope, scope, q, q, q, q, (page - 1) * 30]),
       rows(db, 'SELECT id, title, class_name FROM assignments ORDER BY id DESC'),
       req.recordId ? rows(db, `SELECT c.*, (SELECT COUNT(*) FROM scores s WHERE s.component_id = c.id) AS score_count
         FROM grade_components c WHERE id = ?`, [req.recordId]) : [],
       componentWeight(db, scope)
     ]);
     if (req.recordId && !edit) return missing(res);
+    const { items, nextPage } = pageResult(components, page);
     res.render('admin-components', {
-      title: 'Komponen nilai', components, assignments, edit,
+      title: 'Komponen nilai', components: items, assignments, edit, q, page, nextPage,
       used: capacity / 100
     });
   }
@@ -624,7 +642,13 @@ export function adminRoutes(db, drive, cleanup) {
     ]);
     if (!student) return missing(res);
     const edit = marks.find(item => item.id === idValue(req.query.ubah) && item.score !== null);
-    res.render('admin-grade', { title: 'Nilai siswa', student, marks, edit, summary: gradeSummary(marks) });
+    const q = filter(req);
+    const page = pageNumber(req);
+    const term = q.toLocaleLowerCase('id');
+    const filteredMarks = marks.filter(item => [item.name, item.assignment_title].some(value => value?.toLocaleLowerCase('id').includes(term)));
+    const { items, nextPage } = pageResult(filteredMarks.slice((page - 1) * 30, page * 30 + 1), page);
+    res.render('admin-grade', { title: 'Nilai siswa', student, marks: items, available: marks.filter(item => item.score == null),
+      edit, q, page, nextPage, summary: gradeSummary(marks) });
   });
   router.post('/nilai/:id', findId, csrf, form(gradePage, req => saveMark(db, req), req => `${gradePage(req)}?tambah=1`));
   router.post('/nilai/:id/:componentId', findId, csrf, form(gradePage, req => saveMark(db, req, true), gradeEdit));

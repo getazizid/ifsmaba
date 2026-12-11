@@ -190,7 +190,7 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   await admin.post('/admin/masuk', { username: 'admin', password: 'salah' }, 401);
   assert.equal(await admin.post('/admin/masuk', { username: 'admin', password }), '/admin');
   const adminMarkup = await admin.page('/admin');
-  assert.equal([...adminMarkup.matchAll(/<svg class="menu-icon"/g)].length, 7);
+  assert.equal([...adminMarkup.match(/<aside class="sidebar"[\s\S]*?<\/aside>/)[0].matchAll(/<svg class="menu-icon"/g)].length, 7);
   assert.match(await admin.page('/admin/siswa?kelas='), /<dialog[^>]+id="student-form"/);
   assert.match(await admin.page('/admin/siswa?impor=1'), /<dialog[^>]+id="student-import"[^>]+open data-auto-open/);
   assert.equal((await student.request('/admin/siswa/template.xlsx')).status, 303);
@@ -266,19 +266,19 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.equal(submission.note, 'Catatan siswa');
   assert.equal((await student.request('/admin/pengumpulan/' + submission.id + '/gambar')).status, 303);
   const submissions = await admin.page('/admin/pengumpulan?tugas=1');
-  assert.match(submissions, /<strong>0012345678<\/strong>/);
-  assert.doesNotMatch(submissions, /Siswa Uji|Siswa lain|data-student=|data-class=/);
+  assert.match(submissions, /<strong>Siswa Uji<\/strong>\s*<small class="tabular">NISN 0012345678/);
+  assert.doesNotMatch(submissions, /data-student-name="Siswa lain"/);
   assert.match(submissions, /id="submission-preview"/);
   assert.match(submissions, /data-review-trigger/);
   assert.match(submissions, /<button[^>]+data-image-toggle[^>]*>Ukuran asli<\/button>/);
   assert.doesNotMatch(submissions, /target="_blank"/);
   const submissionDetail = await admin.page('/admin/pengumpulan/' + submission.id);
   assert.match(submissionDetail, /Catatan siswa/);
-  assert.match(submissionDetail, /<h2>NISN 0012345678<\/h2>/);
-  assert.doesNotMatch(submissionDetail, /Siswa Uji|Siswa lain/);
+  assert.match(submissionDetail, /<h2>Siswa Uji<\/h2>/);
+  assert.match(submissionDetail, /<dd class="tabular">0012345678<\/dd>/);
   const latest = await admin.page('/admin');
-  assert.match(latest, /<strong>0012345678<\/strong>/);
-  assert.doesNotMatch(latest, /Siswa Uji|Siswa lain/);
+  assert.match(latest, /<strong>Siswa Uji<\/strong>\s*<small class="tabular">NISN 0012345678/);
+  assert.doesNotMatch(latest, /<strong>Siswa lain<\/strong>/);
   assert.match(submissionDetail, /<img[^>]+src="\/admin\/pengumpulan\/\d+\/gambar"/);
   assert.doesNotMatch(submissionDetail, /<a[^>]+href="\/admin\/pengumpulan\/\d+\/gambar"/);
   const image = await admin.request('/admin/pengumpulan/' + submission.id + '/gambar');
@@ -480,6 +480,9 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(adminLinkDetail, /Jawaban catatan \/ tautan/);
   assert.match(adminLinkDetail, /href="https:\/\/example\.com\/hasil-tugas"/);
   assert.doesNotMatch(adminLinkDetail, /target="_blank"/);
+  const filteredSubmissions = await admin.page('/admin/pengumpulan?kelas=XI-B&q=0012345679');
+  assert.match(filteredSubmissions, /data-student-name="Siswa yang diperbarui"/);
+  assert.doesNotMatch(await admin.page('/admin/pengumpulan?q=identitas-tidak-cocok'), /data-review-trigger/);
   driveUnavailable = false;
   await admin.post(`/admin/pengumpulan/${linkSub.id}/hapus`, {});
 
@@ -548,10 +551,41 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const secondImgRes = await admin.request(`/admin/pengumpulan/${multiSub.id}/gambar/${multiImgs[1].id}`);
   assert.equal(secondImgRes.status, 200);
   assert.deepEqual(Buffer.from(await secondImgRes.arrayBuffer()), png);
-  await admin.post(`/admin/pengumpulan/${multiSub.id}/hapus`, {});
+  const withdraw = `/siswa/tugas/${multiTask.id}/hapus`;
+  await rows(db, 'UPDATE assignments SET due_at = UTC_TIMESTAMP() WHERE id = ?', [multiTask.id]);
+  assert.doesNotMatch(await otherStudent.page('/siswa'), new RegExp(`action="${withdraw}"`));
+  await otherStudent.post(withdraw, {});
+  assert.match(await otherStudent.page('/siswa'), /Tenggat sudah lewat. Jawaban tidak bisa dihapus/);
+  assert.equal((await rows(db, 'SELECT id FROM submissions WHERE id = ?', [multiSub.id])).length, 1);
+  assert.equal(files.has(multiImgs[0].drive_id), true);
+  await rows(db, 'UPDATE assignments SET due_at = UTC_TIMESTAMP() + INTERVAL 1 DAY WHERE id = ?', [multiTask.id]);
+  const unrelatedStudent = client(base);
+  await unrelatedStudent.page('/');
+  await unrelatedStudent.post('/masuk', { nisn: '0000009090', password: '0000009090' });
+  await unrelatedStudent.page('/siswa');
+  await unrelatedStudent.post(withdraw, {});
+  assert.match(await unrelatedStudent.page('/siswa'), /Jawaban tidak ditemukan/);
+  assert.equal((await rows(db, 'SELECT id FROM submissions WHERE id = ?', [multiSub.id])).length, 1);
+  await otherStudent.post(withdraw, {});
+  assert.equal((await rows(db, 'SELECT id FROM submissions WHERE id = ?', [multiSub.id])).length, 0);
   for (let count = 0; count < 20 && (files.has(multiImgs[0].drive_id) || files.has(multiImgs[1].drive_id)); count++) await delay(10);
   assert.equal(files.has(multiImgs[0].drive_id), false);
   assert.equal(files.has(multiImgs[1].drive_id), false);
+
+  for (let i = 1; i <= 31; i++) {
+    await rows(db, 'INSERT INTO assignments (title, description) VALUES (?, ?)', [`Paginasi tugas ${i}`, 'Uji']);
+    await rows(db, 'INSERT INTO grade_components (name, weight) VALUES (?, 0.01)', [`Paginasi komponen ${i}`]);
+  }
+  const tasksFirst = await admin.page('/admin/tugas?kelas=&q=Paginasi+tugas');
+  assert.match(tasksFirst, /Paginasi tugas 31/);
+  assert.doesNotMatch(tasksFirst, /Paginasi tugas 1</);
+  assert.match(tasksFirst, /q=Paginasi%20tugas&amp;page=2/);
+  const tasksNext = await admin.page('/admin/tugas?q=Paginasi+tugas&page=2');
+  assert.match(tasksNext, /Paginasi tugas 1</);
+  assert.doesNotMatch(tasksNext, /Paginasi tugas 31/);
+  const componentsNext = await admin.page('/admin/nilai/komponen?q=Paginasi+komponen&page=2');
+  assert.match(componentsNext, /Paginasi komponen 31/);
+  assert.doesNotMatch(componentsNext, /Paginasi komponen 1</);
 
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');

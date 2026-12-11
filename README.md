@@ -12,7 +12,8 @@ Portal pengumpulan tugas sekolah berbasis Node.js, Express, dan MySQL. Portal si
 - Portal siswa menampilkan total nilai berbobot milik siswa yang sedang masuk. Nilai diberi label **Sementara** sampai bobot yang sudah dinilai mencapai 100%.
 - Google Apps Script menyimpan gambar ke folder Google Drive yang dipilih. MySQL menyimpan ID gambar dan data pengumpulan. Admin melihat gambar melalui aplikasi tanpa membuat tautan Drive publik.
 - Tombol **Pratinjau** membuka gambar dan formulir penilaian di panel kanan. Admin bisa menyimpan nilai tanpa meninggalkan pratinjau. Jika tugas belum ditautkan, pilih komponen nilai yang belum terhubung atau atur tautannya di **Komponen nilai**.
-- Daftar dan detail pengumpulan memakai NISN sebagai identitas siswa. Panel pratinjau memuat NISN, nama siswa, dan kelas untuk jawaban yang sedang diperiksa.
+- Daftar, detail, dan pratinjau pengumpulan menampilkan nama serta NISN siswa. Di layar sempit, geser tabel ke samping untuk melihat kolom lain.
+- Siswa bisa menghapus dan mengirim ulang jawaban miliknya sebelum tenggat. Jawaban yang sudah terkumpul terkunci saat tenggat lewat.
 - Pemilih kelas di **Kelola tugas**, **Data siswa**, **Pengumpulan**, **Nilai siswa**, dan **Komponen nilai** mengikuti kelas dari data siswa dan diingat selama sesi admin. Tugas umum tetap tersedia di setiap kelas. Pengumpulan difilter berdasarkan kelas siswa.
 - Komponen umum berlaku untuk semua kelas. Komponen khusus berlaku untuk kelas yang dipilih. Dalam satu kelas, gabungan bobot umum dan bobot khusus maksimal 100%. Rekap mengikuti kelas siswa saat ini. Jalankan `npm run db:init` sebelum memulai versi ini pada instalasi lama agar struktur komponen diperbarui. Komponen lama masuk ke cakupan **Semua kelas**.
 - Nama dan bobot komponen nilai dapat diatur, misalnya UH 1, Tugas 1, dan Presentasi 1. Komponen bisa ditautkan ke tugas agar jawaban dan penilaiannya dapat dibuka bersama.

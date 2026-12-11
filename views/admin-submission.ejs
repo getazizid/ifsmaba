@@ -21,7 +21,7 @@
               <p class="detail-image-label">Gambar <%= index + 1 %> dari <%= images.length %></p>
             <% } %>
             <div class="inline-image-frame" data-image-frame tabindex="0" role="region" aria-label="Gambar jawaban <%= index + 1 %>">
-              <img class="preview" src="<%= imgSrc %>" alt="Gambar jawaban <%= index + 1 %> NISN <%= submission.nisn %>">
+              <img class="preview" src="<%= imgSrc %>" alt="Gambar jawaban <%= index + 1 %> dari <%= submission.student_name %>">
             </div>
             <figcaption><button class="button secondary" data-image-toggle type="button" aria-pressed="false">Ukuran asli</button></figcaption>
           </figure>
@@ -35,8 +35,9 @@
     <% } else { %><p class="empty">Gambar tidak tersedia.</p><% } %>
   </section>
   <section class="panel">
-    <h2>NISN <%= submission.nisn %></h2>
+    <h2><%= submission.student_name %></h2>
     <dl class="review-meta" style="margin-top: .85rem;">
+      <div><dt>NISN</dt><dd class="tabular"><%= submission.nisn %></dd></div>
       <div><dt>Dikumpulkan</dt><dd class="tabular"><%= formatDate(submission.submitted_at) %></dd></div>
       <div><dt>Catatan</dt><dd class="preserve"><%- submission.note ? linkifyText(submission.note) : 'Tidak ada catatan.' %></dd></div>
     </dl>
@@ -45,7 +46,7 @@
       <a class="button secondary" href="/admin/nilai/<%= submission.student_id %>">Rekap nilai siswa</a>
       <a class="button secondary" href="/admin/pengumpulan/<%= submission.id %>?ubah=1" data-open-dialog="submission-form">Ubah</a>
       <%- include('partials/delete-button', { deletePath: '/admin/pengumpulan/' + submission.id + '/hapus',
-        deleteMessage: 'Hapus pengumpulan NISN ' + submission.nisn + ' untuk ' + submission.title + '? Gambar jawaban ikut dihapus.' }) %>
+        deleteMessage: 'Hapus pengumpulan ' + submission.student_name + ' (NISN ' + submission.nisn + ') untuk ' + submission.title + '? Gambar jawaban ikut dihapus.' }) %>
     </div>
   </section>
 </div>

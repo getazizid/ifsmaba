@@ -105,12 +105,12 @@
       <% if (q) { %><a class="button secondary" href="/admin/siswa">Reset</a><% } %>
     </form>
     <% if (students.length) { %>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel data siswa">
         <table>
           <thead><tr><th scope="col">Siswa</th><th scope="col">Jenis kelamin</th><th scope="col">Kelas</th><th scope="col">Kata sandi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
             <% for (const item of students) { %>
-              <tr><td><strong><%= item.name %></strong><small class="tabular"><%= item.nisn %></small></td>
+              <tr><%- include('partials/student-identity', { student: item }) %>
                 <td>
                   <% if (item.gender) { %>
                     <span class="gender-pill <%= item.gender === 'L' ? 'is-male' : 'is-female' %>"><%= formatGender(item.gender) %></span>

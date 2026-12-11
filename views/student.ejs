@@ -167,6 +167,18 @@
               </p>
               <% if (assignment.note) { %><p class="preserve submission-note"><%- linkifyText(assignment.note) %></p><% } %>
             </div>
+            <% if (assignment.closed) { %>
+              <p class="submission-locked">Tenggat lewat. Jawaban sudah dikunci.</p>
+            <% } else { %>
+              <details class="withdrawal">
+                <summary>Hapus jawaban</summary>
+                <form method="post" action="/siswa/tugas/<%= assignment.id %>/hapus" class="stack">
+                  <%- csrfField %>
+                  <p>Foto dan catatan jawaban akan dihapus. Kamu bisa mengirim ulang sebelum tenggat.</p>
+                  <button class="button danger" type="submit">Ya, hapus jawaban</button>
+                </form>
+              </details>
+            <% } %>
           <% } else if (!assignment.closed) {
             const mode = assignment.submission_mode || 'image_or_note';
           %>

@@ -132,7 +132,7 @@ export function createApp(config, db, drive, cleanup = driveCleanup(db, drive)) 
     res.redirect(303, back);
   });
   app.use('/admin', adminRoutes(db, drive, cleanup));
-  app.use(studentRoutes(db, drive));
+  app.use(studentRoutes(db, drive, cleanup));
   app.use((_req, res) => res.status(404).render('error', {
     title: 'Halaman tidak ditemukan', message: 'Periksa alamat halaman atau kembali ke beranda.'
   }));

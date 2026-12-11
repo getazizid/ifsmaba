@@ -49,8 +49,9 @@
       </div>
       <a class="button primary" href="/admin/tugas?tambah=1" <% if (!edit) { %>data-open-dialog="assignment-form"<% } %>>Tambah tugas</a>
     </header>
+    <%- include('partials/table-search', { action: '/admin/tugas', label: 'Cari tugas', placeholder: 'Judul atau kelas' }) %>
     <% if (assignments.length) { %>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel tugas">
         <table>
           <thead><tr><th scope="col">Tugas</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
@@ -67,6 +68,7 @@
           </tbody>
         </table>
       </div>
-    <% } else { %><p class="empty">Belum ada tugas. Buat tugas pertama untuk memulai.</p><% } %>
+    <% } else { %><p class="empty"><%= q ? 'Tidak ada tugas yang cocok.' : 'Belum ada tugas pada halaman ini.' %></p><% } %>
+    <%- include('partials/pager', { base: '/admin/tugas', query: 'q=' + encodeURIComponent(q) + '&' }) %>
   </section>
 <%- include('partials/admin-end') %>

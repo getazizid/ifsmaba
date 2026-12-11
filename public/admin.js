@@ -158,13 +158,13 @@ if (review) {
     if (noteInput) noteInput.disabled = locked;
   }
 
-  async function loadReviewDetails(url) {
+  async function loadReviewDetails(url, name) {
     gradeRequest?.abort();
     gradeRequest = new AbortController();
     const { signal } = gradeRequest;
     gradeForm.hidden = true;
     gradeSettings.hidden = true;
-    studentName.textContent = 'Memuat…';
+    studentName.textContent = name || 'Memuat…';
     studentClass.textContent = 'Memuat…';
     gradeForm.action = url;
     lockGradeForm(false);
@@ -222,7 +222,7 @@ if (review) {
       showGradeStatus('');
     } catch {
       if (!signal.aborted) {
-        studentName.textContent = '—';
+        studentName.textContent = name || '—';
         studentClass.textContent = '—';
         showGradeStatus('Identitas siswa dan komponen nilai gagal dimuat. Buka ulang pratinjau.', 'error');
       }
@@ -299,7 +299,7 @@ if (review) {
     review.querySelector('[data-review-grade]').href = `/admin/nilai/${answer.dataset.studentId}`;
     review.querySelector('[data-review-detail]').href = answer.href;
     review.querySelector('.review-details')?.scrollTo(0, 0);
-    void loadReviewDetails(`${answer.href}/nilai`);
+    void loadReviewDetails(`${answer.href}/nilai`, answer.dataset.studentName);
 
     setOriginalSize(viewer, false);
     frame.hidden = true;

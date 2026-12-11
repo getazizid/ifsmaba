@@ -1,0 +1,5 @@
+<form method="get" action="<%= action %>" class="filter" role="search">
+  <label><%= label %><input type="search" name="q" value="<%= q %>" placeholder="<%= placeholder %>" maxlength="100"></label>
+  <button class="button secondary" type="submit">Cari</button>
+  <% if (q) { %><a class="button secondary" href="<%= action %>">Reset</a><% } %>
+</form>

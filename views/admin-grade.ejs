@@ -1,5 +1,5 @@
 <%- include('partials/admin-start', { subtitle: student.name + ' · ' + student.class_name + ' · ' + student.nisn }) %>
-<% const available = marks.filter(item => item.score == null); const gradePath = '/admin/nilai/' + student.id; %>
+<% const gradePath = '/admin/nilai/' + student.id; %>
 <% if (edit || available.length) { %>
   <%- include('partials/modal-start', {
     modalId: 'grade-form', modalTitle: edit ? 'Ubah nilai' : 'Tambah nilai',
@@ -45,8 +45,9 @@
     <div><span>Nilai berbobot</span><strong><%= summary.assessed ? formatNumber(summary.total) : '—' %><small> / 100</small></strong></div>
     <div><span>Bobot dinilai</span><strong><%= formatNumber(summary.assessed) %>%<small> dari <%= formatNumber(summary.weight) %>% terpasang</small></strong></div>
   </div>
+  <%- include('partials/table-search', { action: gradePath, label: 'Cari nilai', placeholder: 'Komponen atau judul tugas' }) %>
   <% if (marks.length) { %>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel nilai per komponen">
         <table>
           <thead><tr><th scope="col">Komponen</th><th scope="col">Bobot</th><th scope="col">Nilai</th><th scope="col">Catatan</th><th scope="col">Jawaban</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
@@ -76,7 +77,9 @@
         </table>
       </div>
   <% } else { %>
-    <p class="empty">Buat <a href="/admin/nilai/komponen">komponen nilai</a> untuk mulai menilai.</p>
+    <% if (q || page > 1) { %><p class="empty">Tidak ada komponen nilai pada halaman ini.</p>
+    <% } else { %><p class="empty">Buat <a href="/admin/nilai/komponen">komponen nilai</a> untuk mulai menilai.</p><% } %>
   <% } %>
+  <%- include('partials/pager', { base: gradePath, query: 'q=' + encodeURIComponent(q) + '&' }) %>
 </section>
 <%- include('partials/admin-end') %>

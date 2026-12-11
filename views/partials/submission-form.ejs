@@ -4,11 +4,11 @@
 }) %>
   <form class="stack" method="post" enctype="multipart/form-data" action="/admin/pengumpulan<%= edit ? '/' + edit.id : '' %>">
     <%- csrfField %>
-    <label>NISN siswa
+    <label>Siswa
       <select name="student_id" required>
-        <option value="">Pilih NISN</option>
+        <option value="">Pilih siswa</option>
         <% for (const student of students) { %>
-          <option value="<%= student.id %>" <%= edit?.student_id === student.id ? 'selected' : '' %>><%= student.nisn %></option>
+          <option value="<%= student.id %>" <%= edit?.student_id === student.id ? 'selected' : '' %>><%= student.name %> · NISN <%= student.nisn %></option>
         <% } %>
       </select>
     </label>

@@ -59,14 +59,14 @@
     <% if (q) { %><a class="button secondary" href="/admin/nilai">Reset</a><% } %>
   </form>
   <% if (students.length) { %>
-    <div class="table-wrap">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel nilai siswa">
       <table>
         <thead><tr><th scope="col">Siswa</th><th scope="col">Kelas</th><th scope="col">Bobot dinilai</th><th scope="col">Nilai berbobot</th><th scope="col">Aksi</th></tr></thead>
         <tbody>
           <% for (const item of students) {
             const assessedPct = Math.max(0, Math.min(100, Number(item.assessed) || 0));
           %>
-            <tr><td><strong><%= item.name %></strong><small class="tabular"><%= item.nisn %><%= item.active ? '' : ' · Nonaktif' %></small></td>
+            <tr><%- include('partials/student-identity', { student: { ...item, inactive: !item.active } }) %>
               <td><%= item.class_name %></td>
               <td>
                 <div class="mini-meter">

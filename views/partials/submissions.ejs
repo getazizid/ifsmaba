@@ -1,22 +1,22 @@
 <% if (submissions.length) { %>
-  <div class="table-wrap">
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel pengumpulan">
     <table>
-      <thead><tr><th scope="col">NISN</th><th scope="col">Tugas</th><th scope="col">Dikumpulkan</th><th scope="col">Aksi</th></tr></thead>
+      <thead><tr><th scope="col">Siswa / NISN</th><th scope="col">Tugas</th><th scope="col">Dikumpulkan</th><th scope="col">Aksi</th></tr></thead>
       <tbody>
         <% for (const record of submissions) { %>
           <tr>
-            <td class="tabular"><strong><%= record.nisn %></strong></td>
+            <%- include('student-identity', { student: { name: record.student_name, nisn: record.nisn } }) %>
             <td><%= record.title %><% if (!record.drive_id) { %><small>Catatan / tautan</small><% } else if (Number(record.image_count) > 1) { %><small><%= record.image_count %> gambar</small><% } %></td>
             <td class="tabular"><%= formatDate(record.submitted_at) %></td>
             <td><div class="actions row-actions">
               <a class="action-chip primary" href="/admin/pengumpulan/<%= record.id %>" data-review-trigger
-                data-nisn="<%= record.nisn %>" data-task="<%= record.title %>"
+                data-nisn="<%= record.nisn %>" data-student-name="<%= record.student_name %>" data-task="<%= record.title %>"
                 data-time="<%= formatDate(record.submitted_at) %>" data-note="<%= record.note %>"
                 data-student-id="<%= record.student_id %>" data-has-image="<%= Boolean(record.drive_id) %>">Pratinjau</a>
               <% if (typeof manage !== 'undefined' && manage) { %>
                 <a class="action-chip" href="/admin/pengumpulan/<%= record.id %>?ubah=1">Ubah</a>
                 <%- include('delete-button', { deletePath: '/admin/pengumpulan/' + record.id + '/hapus',
-                  deleteMessage: 'Hapus pengumpulan NISN ' + record.nisn + ' untuk ' + record.title + '? Gambar jawaban ikut dihapus.' }) %>
+                  deleteMessage: 'Hapus pengumpulan ' + record.student_name + ' (NISN ' + record.nisn + ') untuk ' + record.title + '? Gambar jawaban ikut dihapus.' }) %>
               <% } %>
             </div></td>
           </tr>
@@ -26,5 +26,5 @@
   </div>
   <%- include('submission-preview') %>
 <% } else { %>
-  <p class="empty">Belum ada tugas yang dikumpulkan.</p>
+  <p class="empty"><%= typeof emptyMessage === 'undefined' ? 'Belum ada tugas yang dikumpulkan.' : emptyMessage %></p>
 <% } %>
