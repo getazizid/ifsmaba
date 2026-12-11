@@ -1,5 +1,12 @@
 <%- include('head', { shell: 'admin' }) %>
-<aside class="sidebar">
+<header class="admin-mobile-bar">
+  <button class="button ghost" type="button" data-admin-menu-toggle
+    aria-haspopup="dialog" aria-expanded="false" aria-controls="admin-drawer">
+    <%- include('menu-icon', { path: 'M4 6h16 M4 12h16 M4 18h16' }) %><span>Menu</span>
+  </button>
+  <%- include('brand', { href: '/admin' }) %>
+</header>
+<aside class="sidebar" data-admin-sidebar>
   <%- include('brand', { href: '/admin' }) %>
   <div class="sidebar-menu">
     <p class="nav-label">Menu utama</p>
@@ -28,6 +35,12 @@
     </button>
   </form>
 </aside>
+<dialog class="admin-drawer" id="admin-drawer" aria-label="Menu admin">
+  <button class="button ghost icon-button admin-drawer-close" type="button"
+    data-close-dialog aria-label="Tutup menu" autofocus>
+    <%- include('menu-icon', { path: 'M6 6l12 12 M18 6L6 18' }) %>
+  </button>
+</dialog>
 <main id="konten" class="workspace">
   <header class="page-heading">
     <div>

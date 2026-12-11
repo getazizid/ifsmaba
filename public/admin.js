@@ -11,6 +11,52 @@ for (const dialog of document.querySelectorAll('dialog[data-auto-open]')) {
   show(dialog);
 }
 
+const adminDrawer = document.getElementById('admin-drawer');
+const adminMenuToggle = document.querySelector('[data-admin-menu-toggle]');
+const adminSidebar = document.querySelector('[data-admin-sidebar]');
+if (adminDrawer?.showModal && adminMenuToggle && adminSidebar) {
+  const mobileMenu = window.matchMedia('(max-width: 54rem)');
+  document.body.classList.add('has-admin-drawer');
+
+  adminMenuToggle.addEventListener('click', () => {
+    if (!mobileMenu.matches || adminDrawer.open) return;
+    adminDrawer.append(adminSidebar);
+    adminDrawer.showModal();
+    adminMenuToggle.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('admin-menu-open');
+  });
+  adminDrawer.addEventListener('close', () => {
+    adminDrawer.before(adminSidebar);
+    adminMenuToggle.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('admin-menu-open');
+    if (mobileMenu.matches) adminMenuToggle.focus();
+  });
+  mobileMenu.addEventListener('change', () => {
+    if (!mobileMenu.matches && adminDrawer.open) adminDrawer.close();
+  });
+  adminDrawer.addEventListener('click', event => {
+    if (event.target !== adminDrawer) return;
+    const bounds = adminDrawer.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+        event.clientY < bounds.top || event.clientY >= bounds.bottom) adminDrawer.close();
+  });
+
+  let swipeStart;
+  adminDrawer.addEventListener('touchstart', event => {
+    swipeStart = event.touches.length === 1 ? event.touches[0] : null;
+  }, { passive: true });
+  adminDrawer.addEventListener('touchcancel', () => { swipeStart = null; });
+  adminDrawer.addEventListener('touchend', event => {
+    const end = event.changedTouches[0];
+    const start = swipeStart;
+    swipeStart = null;
+    if (start && end?.identifier === start.identifier &&
+        start.clientX - end.clientX >= 64 && Math.abs(start.clientY - end.clientY) < 36) {
+      adminDrawer.close();
+    }
+  }, { passive: true });
+}
+
 document.addEventListener('click', event => {
   const trigger = event.target.closest('[data-open-dialog], [data-close-dialog], [data-delete-action], [data-password-modal]');
   if (!trigger) return;
