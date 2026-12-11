@@ -122,15 +122,19 @@
                 <td><span class="badge <%= item.has_password ? 'accent' : 'gray' %>"><%= item.has_password ? 'Kustom' : 'NISN' %></span></td>
                 <td><span class="badge <%= item.active ? 'success' : 'gray' %>"><%= item.active ? 'Aktif' : 'Nonaktif' %></span></td>
                 <td><div class="actions row-actions">
-                  <a class="action-chip" href="/admin/siswa/<%= item.id %>">Ubah</a>
-                  <button class="action-chip primary" type="button"
+                  <a class="action-chip table-action" href="/admin/siswa/<%= item.id %>" aria-label="Ubah data siswa" title="Ubah data siswa">
+                    <%- include('partials/action-icon', { icon: 'edit' }) %>
+                  </a>
+                  <button class="action-chip primary table-action" type="button" aria-label="Atur kata sandi siswa" title="Atur kata sandi siswa"
                     data-password-modal
                     data-student-name="<%= item.name %>"
                     data-student-nisn="<%= item.nisn %>"
                     data-has-password="<%= Boolean(item.has_password) %>"
                     data-password-action="/admin/siswa/<%= item.id %>/kata-sandi"
-                    data-reset-action="/admin/siswa/<%= item.id %>/kata-sandi/reset">Kata sandi</button>
-                  <%- include('partials/delete-button', { deletePath: '/admin/siswa/' + item.id + '/hapus',
+                    data-reset-action="/admin/siswa/<%= item.id %>/kata-sandi/reset">
+                    <%- include('partials/action-icon', { icon: 'password' }) %>
+                  </button>
+                  <%- include('partials/delete-button', { deleteLabel: 'Hapus siswa', deletePath: '/admin/siswa/' + item.id + '/hapus',
                     deleteMessage: 'Hapus ' + item.name + '? Semua nilai dan pengumpulan siswa ini ikut dihapus.' }) %>
                 </div></td></tr>
             <% } %>

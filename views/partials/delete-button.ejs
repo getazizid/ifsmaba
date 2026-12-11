@@ -1,1 +1,6 @@
-<button class="action-chip danger" type="button" data-delete-action="<%= deletePath %>" data-delete-message="<%= deleteMessage %>">Hapus</button>
+<% const compact = typeof deleteLabel === 'string'; %>
+<button class="action-chip danger<%= compact ? ' table-action' : '' %>" type="button"
+  <% if (compact) { %>aria-label="<%= deleteLabel %>" title="<%= deleteLabel %>"<% } %>
+  data-delete-action="<%= deletePath %>" data-delete-message="<%= deleteMessage %>">
+  <% if (compact) { %><%- include('action-icon', { icon: 'delete' }) %><% } else { %>Hapus<% } %>
+</button>

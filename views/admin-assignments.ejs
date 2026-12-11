@@ -64,8 +64,10 @@
                 <td><span class="badge <%= item.published ? 'success' : 'gray' %>"><%= item.published ? 'Terbit' : 'Draf' %></span></td>
                 <td><a class="count-pill" href="/admin/pengumpulan?tugas=<%= item.id %>" aria-label="Lihat pengumpulan <%= item.title %>"><%= item.submission_count %></a></td>
                 <td><div class="actions row-actions">
-                  <a class="action-chip" href="/admin/tugas/<%= item.id %>">Ubah</a>
-                  <%- include('partials/delete-button', { deletePath: '/admin/tugas/' + item.id + '/hapus',
+                  <a class="action-chip table-action" href="/admin/tugas/<%= item.id %>" aria-label="Ubah tugas" title="Ubah tugas">
+                    <%- include('partials/action-icon', { icon: 'edit' }) %>
+                  </a>
+                  <%- include('partials/delete-button', { deleteLabel: 'Hapus tugas', deletePath: '/admin/tugas/' + item.id + '/hapus',
                     deleteMessage: 'Hapus ' + item.title + '? Pengumpulan tugas ini ikut dihapus. Tautan tugas dari komponen nilai dilepas.' }) %>
                 </div></td></tr>
             <% } %>

@@ -62,13 +62,22 @@
                   <% } %>
                 </td>
                 <td><% if (item.note) { %><div class="score-note preserve"><%= item.note %></div><% } else { %><span class="muted">—</span><% } %></td>
-                <td><% if (item.submission_id) { %><a class="action-chip" href="/admin/pengumpulan/<%= item.submission_id %>">Lihat</a><% } else { %>—<% } %></td>
+                <td><% if (item.submission_id) { %>
+                  <a class="action-chip table-action" href="/admin/pengumpulan/<%= item.submission_id %>" aria-label="Lihat jawaban" title="Lihat jawaban">
+                    <%- include('partials/action-icon', { icon: 'view' }) %>
+                  </a>
+                <% } else { %>—<% } %></td>
                 <td><div class="actions row-actions">
                   <% if (item.score == null) { %>
-                    <a class="action-chip primary" href="<%= gradePath %>?tambah=1" <% if (!edit) { %>data-open-dialog="grade-form" data-component-id="<%= item.id %>"<% } %>>Beri nilai</a>
+                    <a class="action-chip primary table-action" href="<%= gradePath %>?tambah=1" aria-label="Beri nilai" title="Beri nilai"
+                      <% if (!edit) { %>data-open-dialog="grade-form" data-component-id="<%= item.id %>"<% } %>>
+                      <%- include('partials/action-icon', { icon: 'add' }) %>
+                    </a>
                   <% } else { %>
-                    <a class="action-chip" href="<%= gradePath %>?ubah=<%= item.id %>">Ubah</a>
-                    <%- include('partials/delete-button', { deletePath: gradePath + '/' + item.id + '/hapus',
+                    <a class="action-chip table-action" href="<%= gradePath %>?ubah=<%= item.id %>" aria-label="Ubah nilai" title="Ubah nilai">
+                      <%- include('partials/action-icon', { icon: 'edit' }) %>
+                    </a>
+                    <%- include('partials/delete-button', { deleteLabel: 'Hapus nilai', deletePath: gradePath + '/' + item.id + '/hapus',
                       deleteMessage: 'Hapus nilai ' + item.name + ' untuk ' + student.name + '?' }) %>
                   <% } %>
                 </div></td></tr>

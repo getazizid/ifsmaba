@@ -51,9 +51,13 @@
             <% for (const item of components) { %>
               <tr><td><strong><%= item.name %></strong><% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %></td>
                 <td><%= item.class_name || 'Semua kelas' %></td><td class="tabular"><%= formatNumber(item.weight) %>%</td><td><div class="actions row-actions">
-                  <a class="action-chip primary" href="/admin/nilai?impor=1&komponen=<%= item.id %>">Impor nilai</a>
-                  <a class="action-chip" href="/admin/nilai/komponen/<%= item.id %>">Ubah</a>
-                  <%- include('partials/delete-button', { deletePath: '/admin/nilai/komponen/' + item.id + '/hapus',
+                  <a class="action-chip primary table-action" href="/admin/nilai?impor=1&komponen=<%= item.id %>" aria-label="Impor nilai" title="Impor nilai">
+                    <%- include('partials/action-icon', { icon: 'upload' }) %>
+                  </a>
+                  <a class="action-chip table-action" href="/admin/nilai/komponen/<%= item.id %>" aria-label="Ubah komponen" title="Ubah komponen">
+                    <%- include('partials/action-icon', { icon: 'edit' }) %>
+                  </a>
+                  <%- include('partials/delete-button', { deleteLabel: 'Hapus komponen', deletePath: '/admin/nilai/komponen/' + item.id + '/hapus',
                     deleteMessage: 'Hapus ' + item.name + '? ' + item.score_count + ' nilai pada komponen ini ikut dihapus.' }) %>
                 </div></td></tr>
             <% } %>

@@ -75,7 +75,9 @@
                 </div>
               </td>
               <td><%= Number(item.assessed) ? formatNumber(item.total) : '—' %></td>
-              <td><a class="action-chip primary" href="/admin/nilai/<%= item.id %>">Edit nilai</a></td></tr>
+              <td><a class="action-chip primary table-action" href="/admin/nilai/<%= item.id %>" aria-label="Kelola nilai siswa" title="Kelola nilai siswa">
+                <%- include('partials/action-icon', { icon: 'edit' }) %>
+              </a></td></tr>
           <% } %>
         </tbody>
       </table>
