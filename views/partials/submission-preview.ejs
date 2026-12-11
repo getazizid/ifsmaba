@@ -1,0 +1,48 @@
+<dialog class="review-drawer" id="submission-preview" aria-labelledby="review-title">
+  <header class="review-header">
+    <div>
+      <h2 id="review-title">Pratinjau jawaban</h2>
+      <p class="muted"><span data-review-position aria-live="polite"></span><span class="review-kbd">← / →</span></p>
+    </div>
+    <div class="actions">
+      <button class="button secondary" type="button" data-review-step="-1">Sebelumnya</button>
+      <button class="button secondary" type="button" data-review-step="1">Berikutnya</button>
+      <button class="button secondary icon-button" type="button" data-close-dialog aria-label="Tutup pratinjau" autofocus>×</button>
+    </div>
+  </header>
+  <div class="review-layout">
+    <figure class="review-figure inline-image" data-inline-image>
+      <p class="muted" data-review-image-status role="status"></p>
+      <div class="note-answer-stage" data-review-note-stage hidden>
+        <p class="eyebrow">Jawaban catatan / tautan</p>
+        <div class="note-answer-body preserve" data-review-note-stage-body></div>
+      </div>
+      <div class="inline-image-frame" data-image-frame tabindex="0" role="region" aria-label="Gambar jawaban" hidden>
+        <img class="review-image" data-review-image alt="">
+      </div>
+      <figcaption>
+        <button class="button secondary" data-image-toggle type="button" aria-pressed="false" hidden>Ukuran asli</button>
+      </figcaption>
+      <div class="review-gallery" data-review-gallery hidden>
+        <span class="review-gallery-count" data-review-gallery-count></span>
+        <div class="review-thumbs" data-review-thumbs role="group" aria-label="Pilih gambar jawaban"></div>
+      </div>
+    </figure>
+    <section class="review-details" aria-label="Informasi pengumpulan">
+      <h3>Identitas siswa</h3>
+      <dl class="review-meta">
+        <div><dt>NISN</dt><dd class="tabular" data-review-nisn></dd></div>
+        <div><dt>Nama siswa</dt><dd data-review-name></dd></div>
+        <div><dt>Kelas</dt><dd data-review-class></dd></div>
+        <div><dt>Tugas</dt><dd data-review-task></dd></div>
+        <div><dt>Dikumpulkan</dt><dd class="tabular" data-review-time></dd></div>
+        <div><dt>Catatan</dt><dd class="preserve" data-review-note></dd></div>
+      </dl>
+      <%- include('submission-grade', { drawer: true, components: [], gradeEndpoint: '' }) %>
+      <div class="actions">
+        <a class="button secondary" data-review-grade>Rekap nilai siswa</a>
+        <a class="button secondary" data-review-detail>Lihat detail</a>
+      </div>
+    </section>
+  </div>
+</dialog>

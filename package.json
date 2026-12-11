@@ -1,0 +1,29 @@
+{
+  "name": "ruang-tugas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.21.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "db:init": "node --env-file-if-exists=.env scripts/init-db.js",
+    "admin:create": "node --env-file-if-exists=.env scripts/create-admin.js",
+    "drive:check": "node --env-file-if-exists=.env scripts/check-drive.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ejs": "^5.0.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.0.0",
+    "express-session": "^1.18.0",
+    "helmet": "^8.0.0",
+    "multer": "^2.5.0",
+    "mysql2": "^3.26.1",
+    "read-excel-file": "^9.3.25",
+    "write-excel-file": "^4.1.9",
+    "yauzl": "^3.4.0"
+  }
+}

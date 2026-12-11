@@ -1,0 +1,40 @@
+<%- include('partials/admin-start', { subtitle: 'Pantau tugas, pengumpulan, dan pengaturan nilai sekolah.' }) %>
+<div class="stats">
+  <% for (const [label, value, target, tone, iconPath] of [
+    ['Siswa aktif', counts.students, '/admin/siswa', 'stat-blue', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],
+    ['Tugas terbit', counts.assignments, '/admin/tugas', 'stat-emerald', 'M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9z'],
+    ['Pengumpulan', counts.submissions, '/admin/pengumpulan', 'stat-amber', 'M3 12l3-7h12l3 7v7H3z M3 12h5l2 3h4l2-3h5'],
+    ['Bobot umum', formatNumber(counts.weight) + '%', '/admin/nilai/komponen', 'stat-violet', 'M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5']
+  ]) { %>
+    <a class="panel stat <%= tone %>" href="<%= target %>">
+      <div class="stat-top">
+        <span><%= label %></span>
+        <span class="stat-icon" aria-hidden="true">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+            stroke-linecap="round" stroke-linejoin="round" focusable="false">
+            <path d="<%= iconPath %>"/>
+          </svg>
+        </span>
+      </div>
+      <strong><%= value %></strong>
+      <span class="stat-foot">Kelola →</span>
+    </a>
+  <% } %>
+</div>
+<div class="quick-actions" aria-label="Tindakan cepat">
+  <a class="button primary" href="/admin/tugas?tambah=1">+ Buat tugas baru</a>
+  <a class="button secondary" href="/admin/siswa?tambah=1">+ Tambah siswa</a>
+  <a class="button secondary" href="/admin/pengumpulan">Periksa pengumpulan</a>
+  <a class="button secondary" href="/admin/nilai/komponen">Atur bobot nilai</a>
+</div>
+<section class="panel">
+  <header class="section-heading">
+    <div>
+      <h2>Pengumpulan terbaru</h2>
+      <p class="muted">Lima jawaban terakhir yang masuk dari siswa.</p>
+    </div>
+    <a class="button secondary" href="/admin/pengumpulan">Lihat semua</a>
+  </header>
+  <%- include('partials/submissions') %>
+</section>
+<%- include('partials/admin-end') %>

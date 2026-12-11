@@ -1,0 +1,17 @@
+<dialog class="modal" id="confirm-delete" aria-labelledby="confirm-delete-title" aria-describedby="confirm-delete-message">
+  <div class="danger-badge-icon" aria-hidden="true">
+    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" focusable="false">
+      <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
+      <line x1="12" y1="9" x2="12" y2="13"/>
+      <line x1="12" y1="17" x2="12.01" y2="17"/>
+    </svg>
+  </div>
+  <h2 id="confirm-delete-title">Hapus data?</h2>
+  <p id="confirm-delete-message" class="muted modal-message"></p>
+  <form method="post" class="actions modal-actions" id="delete-form">
+    <%- csrfField %>
+    <button class="button secondary" type="button" data-close-dialog autofocus>Batal</button>
+    <button class="button danger" type="submit">Hapus</button>
+  </form>
+</dialog>

@@ -1,0 +1,82 @@
+<%- include('partials/admin-start', { subtitle: student.name + ' · ' + student.class_name + ' · ' + student.nisn }) %>
+<% const available = marks.filter(item => item.score == null); const gradePath = '/admin/nilai/' + student.id; %>
+<% if (edit || available.length) { %>
+  <%- include('partials/modal-start', {
+    modalId: 'grade-form', modalTitle: edit ? 'Ubah nilai' : 'Tambah nilai',
+    modalOpen: Boolean(edit || addOpen), closeHref: gradePath
+  }) %>
+  <form method="post" action="<%= edit ? gradePath + '/' + edit.id : gradePath %>" class="stack">
+    <%- csrfField %>
+    <% if (edit) { %><p class="muted"><%= edit.name %> · <%= formatNumber(edit.weight) %>%</p><% } else { %>
+      <label>Komponen nilai
+        <select name="component_id" required>
+          <option value="">Pilih komponen</option>
+          <% for (const item of available) { %>
+            <option value="<%= item.id %>"><%= item.name %> · <%= formatNumber(item.weight) %>%</option>
+          <% } %>
+        </select>
+      </label>
+    <% } %>
+    <label>Nilai (0–100)<input name="score" type="number" min="0" max="100" step="0.01" value="<%= edit?.score ?? '' %>" required></label>
+    <label>Catatan nilai (opsional)
+      <textarea name="note" rows="3" maxlength="500" placeholder="Contoh: Indikasi mencontek, perlu perbaikan, atau apresiasi."><%= edit?.note || '' %></textarea>
+    </label>
+    <div class="actions modal-actions">
+      <a class="button secondary" href="<%= gradePath %>" data-close-dialog>Batal</a>
+      <button class="button primary" type="submit">Simpan nilai</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+<section class="panel">
+  <header class="section-heading">
+    <div>
+      <h2>Nilai per komponen</h2>
+      <p class="muted">Isi atau perbarui nilai komponen untuk menghitung total berbobot siswa.</p>
+    </div>
+    <div class="actions">
+      <a class="button secondary" href="/admin/nilai">Lihat rekap</a>
+      <% if (available.length) { %>
+        <a class="button primary" href="<%= gradePath %>?tambah=1" <% if (!edit) { %>data-open-dialog="grade-form"<% } %>>Tambah nilai</a>
+      <% } %>
+    </div>
+  </header>
+  <div class="grade-summary">
+    <div><span>Nilai berbobot</span><strong><%= summary.assessed ? formatNumber(summary.total) : '—' %><small> / 100</small></strong></div>
+    <div><span>Bobot dinilai</span><strong><%= formatNumber(summary.assessed) %>%<small> dari <%= formatNumber(summary.weight) %>% terpasang</small></strong></div>
+  </div>
+  <% if (marks.length) { %>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Komponen</th><th scope="col">Bobot</th><th scope="col">Nilai</th><th scope="col">Catatan</th><th scope="col">Jawaban</th><th scope="col">Aksi</th></tr></thead>
+          <tbody>
+            <% for (const item of marks) { %>
+              <tr><th scope="row"><%= item.name %><% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %></th>
+                <td class="tabular"><%= formatNumber(item.weight) %>%</td>
+                <td class="tabular">
+                  <% if (item.score == null) { %>
+                    <span class="badge gray">Belum dinilai</span>
+                  <% } else { %>
+                    <strong><%= formatNumber(item.score) %></strong>
+                  <% } %>
+                </td>
+                <td><% if (item.note) { %><div class="score-note preserve"><%= item.note %></div><% } else { %><span class="muted">—</span><% } %></td>
+                <td><% if (item.submission_id) { %><a class="action-chip" href="/admin/pengumpulan/<%= item.submission_id %>">Lihat</a><% } else { %>—<% } %></td>
+                <td><div class="actions row-actions">
+                  <% if (item.score == null) { %>
+                    <a class="action-chip primary" href="<%= gradePath %>?tambah=1" <% if (!edit) { %>data-open-dialog="grade-form" data-component-id="<%= item.id %>"<% } %>>Beri nilai</a>
+                  <% } else { %>
+                    <a class="action-chip" href="<%= gradePath %>?ubah=<%= item.id %>">Ubah</a>
+                    <%- include('partials/delete-button', { deletePath: gradePath + '/' + item.id + '/hapus',
+                      deleteMessage: 'Hapus nilai ' + item.name + ' untuk ' + student.name + '?' }) %>
+                  <% } %>
+                </div></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+  <% } else { %>
+    <p class="empty">Buat <a href="/admin/nilai/komponen">komponen nilai</a> untuk mulai menilai.</p>
+  <% } %>
+</section>
+<%- include('partials/admin-end') %>

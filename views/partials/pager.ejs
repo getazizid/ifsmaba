@@ -1,0 +1,11 @@
+<% if (page > 1 || nextPage) { %>
+  <nav class="pager" aria-label="Paginasi">
+    <% if (page > 1) { %>
+      <a class="button secondary" href="<%= base %>?<%= query %>page=<%= page - 1 %>">Sebelumnya</a>
+    <% } %>
+    <span>Halaman <%= page %></span>
+    <% if (nextPage) { %>
+      <a class="button secondary" href="<%= base %>?<%= query %>page=<%= page + 1 %>">Berikutnya</a>
+    <% } %>
+  </nav>
+<% } %>

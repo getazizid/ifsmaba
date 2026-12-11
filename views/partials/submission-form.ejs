@@ -1,0 +1,35 @@
+<%- include('modal-start', {
+  modalId: 'submission-form', modalTitle: edit ? 'Ubah pengumpulan' : 'Tambah pengumpulan',
+  modalOpen, closeHref
+}) %>
+  <form class="stack" method="post" enctype="multipart/form-data" action="/admin/pengumpulan<%= edit ? '/' + edit.id : '' %>">
+    <%- csrfField %>
+    <label>NISN siswa
+      <select name="student_id" required>
+        <option value="">Pilih NISN</option>
+        <% for (const student of students) { %>
+          <option value="<%= student.id %>" <%= edit?.student_id === student.id ? 'selected' : '' %>><%= student.nisn %></option>
+        <% } %>
+      </select>
+    </label>
+    <label>Tugas
+      <select name="assignment_id" required>
+        <option value="">Pilih tugas</option>
+        <% for (const item of assignments) { %>
+          <option value="<%= item.id %>" <%= (edit?.assignment_id ?? assignment) === item.id ? 'selected' : '' %>><%= item.title %></option>
+        <% } %>
+      </select>
+    </label>
+    <label>Gambar jawaban (opsional jika isi catatan/tautan)
+      <div class="file-drop" data-file-drop>
+        <input name="image" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+        <span class="file-drop-status" data-file-label><%= edit ? 'Kosongkan untuk memakai gambar lama. Bisa pilih hingga 10 gambar.' : 'Opsional jika catatan/tautan diisi. Bisa pilih hingga 10 gambar (maks. 5 MB/gambar).' %></span>
+      </div>
+    </label>
+    <label>Catatan / tautan jawaban<textarea name="note" rows="3" maxlength="1000" placeholder="Tulis catatan atau tempel tautan jawaban"><%= edit?.note || '' %></textarea></label>
+    <div class="actions modal-actions">
+      <a class="button secondary" href="<%= closeHref %>" data-close-dialog>Batal</a>
+      <button class="button primary" type="submit">Simpan pengumpulan</button>
+    </div>
+  </form>
+</dialog>

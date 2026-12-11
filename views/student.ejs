@@ -1,0 +1,234 @@
+<%- include('partials/head', { shell: 'portal' }) %>
+<div class="topbar-wrap">
+  <header class="topbar container">
+    <%- include('partials/brand', { href: '/siswa' }) %>
+    <div class="topbar-actions">
+      <a class="button secondary" href="/siswa/kata-sandi">Ubah kata sandi</a>
+      <form action="/keluar" method="post"><%- csrfField %><button class="button secondary" type="submit">Keluar</button></form>
+    </div>
+  </header>
+</div>
+<main id="konten" class="container student-workspace">
+  <%
+    const submitted = assignments.filter(item => item.submitted_at).length;
+    const closedCount = assignments.filter(item => !item.submitted_at && item.closed).length;
+    const openCount = assignments.length - submitted - closedCount;
+    const progressPct = assignments.length ? Math.round((submitted / assignments.length) * 100) : 0;
+    const assessedPct = Math.max(0, Math.min(100, Number(grade.assessed) || 0));
+  %>
+  <header class="student-heading">
+    <div>
+      <p class="eyebrow">Kelas <%= student.class_name %></p>
+      <h1>Tugas <%= student.name %></h1>
+      <p class="student-heading-sub"><%= submitted %> dari <%= assignments.length %> tugas sudah dikumpulkan.</p>
+    </div>
+    <div class="student-progress-card">
+      <div class="student-progress-top">
+        <span>Progres pengumpulan</span>
+        <strong class="tabular"><%= progressPct %>%</strong>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill" style="width: <%= progressPct %>%"></div>
+      </div>
+      <div class="student-pills tabular">
+        <span><%= openCount %> terbuka</span>
+        <span><%= submitted %> terkumpul</span>
+        <span><%= closedCount %> ditutup</span>
+      </div>
+    </div>
+  </header>
+  <%- include('partials/flash') %>
+  <section class="panel student-grade" aria-labelledby="student-grade-title">
+    <div class="student-grade-top">
+      <div class="student-grade-info">
+        <h2 id="student-grade-title">Total nilai</h2>
+        <% if (grade.assessed) { %>
+          <p class="muted">Bobot yang sudah dinilai <%= formatNumber(grade.assessed) %>% dari 100%.</p>
+          <div class="grade-meter" aria-hidden="true">
+            <div class="grade-meter-fill" style="width: <%= assessedPct %>%"></div>
+          </div>
+        <% } else { %>
+          <p class="muted">Nilai akan muncul setelah admin memasukkan penilaian.</p>
+        <% } %>
+      </div>
+      <div class="student-grade-result">
+        <% if (grade.assessed) { %>
+          <strong><%= formatNumber(grade.total) %><small> / 100</small></strong>
+          <% if (grade.assessed < 100) { %><span class="badge accent">Sementara</span><% } %>
+        <% } else { %>
+          <span class="badge gray">Belum ada nilai</span>
+        <% } %>
+      </div>
+    </div>
+    <% if (components.length) { %>
+      <details class="grade-breakdown" open>
+        <summary>Rincian komponen nilai (<%= components.length %>)</summary>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Komponen</th>
+                <th scope="col">Bobot</th>
+                <th scope="col">Nilai</th>
+                <th scope="col">Kontribusi</th>
+                <th scope="col">Catatan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% for (const item of components) { %>
+                <tr>
+                  <td>
+                    <strong><%= item.name %></strong>
+                    <% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %>
+                  </td>
+                  <td class="tabular"><%= formatNumber(item.weight) %>%</td>
+                  <td class="tabular">
+                    <% if (item.score == null) { %>
+                      <span class="badge gray">Belum dinilai</span>
+                    <% } else { %>
+                      <strong><%= formatNumber(item.score) %></strong>
+                    <% } %>
+                  </td>
+                  <td class="tabular"><%= item.weighted == null ? '—' : formatNumber(item.weighted) %></td>
+                  <td>
+                    <% if (item.score_note) { %>
+                      <div class="score-note preserve"><%= item.score_note %></div>
+                    <% } else { %>
+                      <span class="muted">—</span>
+                    <% } %>
+                  </td>
+                </tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    <% } %>
+  </section>
+  <% if (assignments.length) { %>
+    <div class="filter-tabs" role="group" aria-label="Filter status tugas" data-assignment-filters>
+      <button class="filter-tab" type="button" data-assignment-filter="all" aria-pressed="true">
+        <span>Semua</span><span class="filter-tab-count"><%= assignments.length %></span>
+      </button>
+      <button class="filter-tab" type="button" data-assignment-filter="open" aria-pressed="false">
+        <span>Terbuka</span><span class="filter-tab-count"><%= openCount %></span>
+      </button>
+      <button class="filter-tab" type="button" data-assignment-filter="submitted" aria-pressed="false">
+        <span>Terkumpul</span><span class="filter-tab-count"><%= submitted %></span>
+      </button>
+      <button class="filter-tab" type="button" data-assignment-filter="closed" aria-pressed="false">
+        <span>Ditutup</span><span class="filter-tab-count"><%= closedCount %></span>
+      </button>
+    </div>
+    <div class="assignments">
+      <% for (const assignment of assignments) {
+        const status = assignment.submitted_at ? 'submitted' : (assignment.closed ? 'closed' : 'open');
+      %>
+        <article class="panel assignment" data-assignment-card data-status="<%= status %>">
+          <header class="section-heading">
+            <div>
+              <h2><%= assignment.title %></h2>
+              <p class="assignment-due">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <circle cx="12" cy="12" r="9"/>
+                  <polyline points="12 7 12 12 15 14"/>
+                </svg>
+                <span><%= formatDate(assignment.due_at) %></span>
+              </p>
+            </div>
+            <% if (assignment.submitted_at) { %>
+              <span class="badge success">Terkumpul</span>
+            <% } else if (assignment.closed) { %>
+              <span class="badge gray">Ditutup</span>
+            <% } else { %>
+              <span class="badge accent">Terbuka</span>
+            <% } %>
+          </header>
+          <p class="preserve"><%= assignment.description %></p>
+          <% if (assignment.submitted_at) {
+            const imgCount = Number(assignment.image_count) || (assignment.has_image ? 1 : 0);
+          %>
+            <div class="submission-box">
+              <p class="submission-status">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span>Dikirim <%= formatDate(assignment.submitted_at) %><%= imgCount ? ` · ${imgCount} gambar` : ' · Tanpa gambar' %></span>
+              </p>
+              <% if (assignment.note) { %><p class="preserve submission-note"><%- linkifyText(assignment.note) %></p><% } %>
+            </div>
+          <% } else if (!assignment.closed) {
+            const mode = assignment.submission_mode || 'image_or_note';
+          %>
+            <details class="upload">
+              <summary>Kirim jawaban</summary>
+              <form action="/siswa/tugas/<%= assignment.id %>/kirim" method="post" enctype="multipart/form-data" class="stack" data-upload-form data-submission-mode="<%= mode %>">
+                <%- csrfField %>
+                <% if (mode === 'image_or_note') { %>
+                  <div class="submit-modes" role="group" aria-label="Cara pengumpulan" data-submit-mode-group>
+                    <button class="submit-mode" type="button" data-submit-mode="image" aria-pressed="true">Foto / Gambar</button>
+                    <button class="submit-mode" type="button" data-submit-mode="note" aria-pressed="false">Catatan / Tautan saja</button>
+                  </div>
+                <% } else { %>
+                  <p class="submission-mode-hint">
+                    <%= mode === 'image_required' ? 'Wajib unggah gambar jawaban' : 'Hanya catatan atau tautan (tanpa gambar)' %>
+                  </p>
+                <% } %>
+                <% if (mode !== 'note_only') { %>
+                  <div class="stack" data-upload-zone style="margin-top: 0;">
+                    <div class="image-slots" data-image-slots>
+                      <div class="image-slot" data-image-slot>
+                        <div class="image-slot-head">
+                          <span class="image-slot-label" data-slot-label>Gambar 1</span>
+                          <button class="action-chip danger" type="button" data-slot-remove hidden>Hapus</button>
+                        </div>
+                        <div class="dropzone" data-drop-area>
+                          <input id="file-<%= assignment.id %>" name="image" type="file" accept="image/jpeg,image/png,image/webp" <%= mode === 'image_required' ? 'required' : '' %>>
+                          <span class="dropzone-icon" aria-hidden="true">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                              stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                              <polyline points="17 8 12 3 7 8"/>
+                              <line x1="12" y1="3" x2="12" y2="15"/>
+                            </svg>
+                          </span>
+                          <strong>Pilih atau seret foto jawaban ke sini</strong>
+                          <span>JPG, PNG, atau WebP · Maksimal 5 MB</span>
+                        </div>
+                        <div class="upload-preview" data-upload-preview hidden>
+                          <img data-upload-thumb alt="">
+                          <div class="upload-preview-bar">
+                            <div class="upload-preview-info">
+                              <strong data-upload-name></strong>
+                              <span data-upload-meta></span>
+                            </div>
+                            <button class="action-chip" type="button" data-upload-clear>Ganti</button>
+                          </div>
+                        </div>
+                        <p class="upload-error" data-upload-error role="alert" hidden></p>
+                      </div>
+                    </div>
+                    <div class="image-slots-bar">
+                      <button class="button secondary add-image-btn" type="button" data-add-image>+ Tambah gambar</button>
+                      <span class="muted hint">Maksimal 10 gambar · 5 MB per gambar.</span>
+                    </div>
+                  </div>
+                <% } %>
+                <label><%= mode === 'image_required' ? 'Catatan (opsional)' : 'Catatan / tautan jawaban' %><textarea name="note" rows="3" maxlength="1000" <%= mode === 'note_only' ? 'required' : '' %> placeholder="<%= mode === 'image_required' ? 'Tambahkan keterangan singkat jika perlu' : 'Tempel tautan hasil jawaban (Google Drive, Canva, Colab, dll.) atau tulis catatan' %>"></textarea></label>
+                <p class="upload-error" data-form-error role="alert" hidden></p>
+                <button class="button primary" type="submit">Kumpulkan tugas</button>
+              </form>
+            </details>
+          <% } %>
+        </article>
+      <% } %>
+    </div>
+    <div class="panel empty" data-filter-empty hidden>Tidak ada tugas pada kategori ini.</div>
+  <% } else { %>
+    <div class="panel empty">Belum ada tugas yang tersedia untuk kelasmu.</div>
+  <% } %>
+</main>
+<script src="<%= assets['student.js'] %>" defer></script>
+<%- include('partials/footer') %>

@@ -1,0 +1,36 @@
+<%- include('partials/head', { shell: 'auth-shell' }) %>
+<main id="konten" class="auth-split">
+  <section class="auth-hero">
+    <header class="auth-hero-top">
+      <%- include('partials/brand', { href: '/' }) %>
+      <a class="button ghost auth-mobile-switch" href="/admin/masuk">Masuk admin</a>
+    </header>
+    <div class="auth-hero-body">
+      <p class="eyebrow">Portal Siswa</p>
+      <h1><%= appName %> <%= schoolName %></h1>
+      <p class="login-lead">Ruang digital pembelajaran <%= appName %> <%= schoolName %>.</p>
+    </div>
+    <p class="auth-hero-foot"><%= schoolName %> · Portal Pembelajaran <%= appName %></p>
+    <div class="paper-art" aria-hidden="true"><span></span><span></span><span><i></i><i></i><i></i></span></div>
+  </section>
+  <section class="auth-main" aria-labelledby="masuk-siswa">
+    <div class="auth-main-top">
+      <a class="button secondary" href="/admin/masuk">Masuk admin</a>
+    </div>
+    <div class="auth-form-wrap">
+      <p class="eyebrow">Akses siswa</p>
+      <h2 id="masuk-siswa">Masuk siswa</h2>
+      <p class="muted auth-sub">Gunakan NISN 10 digit dan kata sandi akunmu.</p>
+      <%- include('partials/flash') %>
+      <form action="/masuk" method="post" class="stack">
+        <%- csrfField %>
+        <label for="nisn">NISN</label>
+        <input id="nisn" name="nisn" type="text" inputmode="numeric" autocomplete="username" pattern="[0-9]{10}" maxlength="10" required placeholder="Contoh: 0012345678">
+        <%- include('partials/password-field', { label: 'Kata sandi', name: 'password', minimum: 0 }) %>
+        <button class="button primary" type="submit">Masuk</button>
+      </form>
+    </div>
+  </section>
+</main>
+<script src="<%= assets['password.js'] %>" defer></script>
+<%- include('partials/footer') %>

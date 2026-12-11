@@ -1,0 +1,64 @@
+<%- include('partials/admin-start', { subtitle: 'Atur komponen untuk semua kelas atau satu kelas. Total bobot maksimal 100% per kelas.' }) %>
+  <%- include('partials/modal-start', {
+    modalId: 'component-form', modalTitle: edit ? 'Ubah komponen' : 'Tambah komponen',
+    modalOpen: Boolean(edit || addOpen), closeHref: '/admin/nilai/komponen'
+  }) %>
+    <form method="post" action="/admin/nilai/komponen<%= edit ? '/' + edit.id : '' %>" class="stack">
+      <%- csrfField %>
+      <label>Nama komponen<input name="name" value="<%= edit?.name || '' %>" maxlength="100" required></label>
+      <label>Bobot (%)<input name="weight" type="number" min="0.01" max="100" step="0.01" value="<%= edit?.weight || '' %>" required></label>
+      <label>Berlaku untuk
+        <select name="class_name">
+          <option value="">Semua kelas</option>
+          <% if (edit?.class_name && !classOptions.some(item => item.class_name === edit.class_name)) { %>
+            <option value="<%= edit.class_name %>" selected><%= edit.class_name %></option>
+          <% } %>
+          <% for (const item of classOptions) { %>
+            <option value="<%= item.class_name %>" <%= (edit ? edit.class_name : selectedClass) === item.class_name ? 'selected' : '' %>><%= item.class_name %></option>
+          <% } %>
+        </select>
+      </label>
+      <label>Tautkan tugas (opsional)
+        <select name="assignment_id">
+          <option value="">Tanpa tugas terhubung</option>
+          <% for (const item of assignments) { %>
+            <option value="<%= item.id %>" <%= edit?.assignment_id === item.id ? 'selected' : '' %>><%= item.title %> · <%= item.class_name || 'Semua kelas' %></option>
+          <% } %>
+        </select>
+      </label>
+      <div class="actions modal-actions"><a class="button secondary" href="/admin/nilai/komponen" data-close-dialog>Batal</a>
+        <button class="button primary" type="submit">Simpan komponen</button></div>
+    </form>
+  </dialog>
+  <section class="panel">
+    <header class="section-heading">
+      <div>
+        <h2>Daftar komponen</h2>
+        <p class="muted">Sisa kapasitas bobot: <%= formatNumber(Math.max(0, 100 - used)) %>%.</p>
+      </div>
+      <div class="actions">
+        <span class="badge accent"><%= formatNumber(used) %>% <%= selectedClass ? 'terpakai' : 'tertinggi per kelas' %></span>
+        <a class="button primary" href="/admin/nilai/komponen?tambah=1" <% if (!edit) { %>data-open-dialog="component-form"<% } %>>Tambah komponen</a>
+      </div>
+    </header>
+    <progress max="100" value="<%= used %>" aria-label="Total bobot terpakai"><%= used %>%</progress>
+    <% if (components.length) { %>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Komponen</th><th scope="col">Kelas</th><th scope="col">Bobot</th><th scope="col">Aksi</th></tr></thead>
+          <tbody>
+            <% for (const item of components) { %>
+              <tr><td><strong><%= item.name %></strong><% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %></td>
+                <td><%= item.class_name || 'Semua kelas' %></td><td class="tabular"><%= formatNumber(item.weight) %>%</td><td><div class="actions row-actions">
+                  <a class="action-chip primary" href="/admin/nilai?impor=1&komponen=<%= item.id %>">Impor nilai</a>
+                  <a class="action-chip" href="/admin/nilai/komponen/<%= item.id %>">Ubah</a>
+                  <%- include('partials/delete-button', { deletePath: '/admin/nilai/komponen/' + item.id + '/hapus',
+                    deleteMessage: 'Hapus ' + item.name + '? ' + item.score_count + ' nilai pada komponen ini ikut dihapus.' }) %>
+                </div></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %><p class="empty">Belum ada komponen nilai.</p><% } %>
+  </section>
+<%- include('partials/admin-end') %>

@@ -1,0 +1,21 @@
+<section class="submission-grade" aria-label="Penilaian langsung">
+  <h3>Nilai pengumpulan</h3>
+  <p class="muted" data-grade-status role="status" <%= !drawer && components.length ? 'hidden' : '' %>>
+    <%= drawer ? 'Memuat komponen nilai…' : 'Tautkan tugas ini ke komponen nilai atau tambahkan komponen yang belum terhubung.' %>
+  </p>
+  <a href="/admin/nilai/komponen" data-grade-settings <%= drawer || components.length ? 'hidden' : '' %>>Kelola komponen nilai</a>
+  <form method="post" action="<%= gradeEndpoint %>" class="stack" data-submission-grade <%= drawer || !components.length ? 'hidden' : '' %>>
+    <%- csrfField %>
+    <label>Komponen nilai
+      <select name="component_id" required>
+        <% if (components.length !== 1) { %><option value="">Pilih komponen</option><% } %>
+        <% for (const component of components) { %>
+          <option value="<%= component.id %>" data-score="<%= component.score ?? '' %>" data-note="<%= component.note ?? '' %>"><%= component.name %> · <%= formatNumber(component.weight) %>%</option>
+        <% } %>
+      </select>
+    </label>
+    <label>Nilai (0–100)<input type="number" name="score" min="0" max="100" step="0.01" value="<%= components.length === 1 ? components[0].score ?? '' : '' %>" required></label>
+    <label>Catatan nilai (opsional)<textarea name="note" rows="2" maxlength="500" placeholder="Misal: indikasi mencontek atau masukan perbaikan"><%= components.length === 1 ? (components[0].note ?? '') : '' %></textarea></label>
+    <button type="submit" class="button primary">Simpan nilai</button>
+  </form>
+</section>

@@ -1,0 +1,52 @@
+<%- include('partials/admin-start', { subtitle: submission.title }) %>
+<%- include('partials/submission-form', {
+  edit: submission, modalOpen: editOpen, assignment: submission.assignment_id,
+  closeHref: '/admin/pengumpulan/' + submission.id
+}) %>
+<div class="split detail-split">
+  <section class="panel">
+    <header class="section-heading" style="margin-bottom: .5rem;">
+      <h2>Jawaban siswa</h2>
+      <% if (images.length > 1) { %><span class="badge accent"><%= images.length %> gambar</span><% } %>
+    </header>
+    <% if (images.length) { %>
+      <div class="detail-gallery">
+        <% images.forEach((img, index) => {
+          const imgSrc = index === 0 || !img.id
+            ? `/admin/pengumpulan/${submission.id}/gambar`
+            : `/admin/pengumpulan/${submission.id}/gambar/${img.id}`;
+        %>
+          <figure class="detail-image inline-image" data-inline-image>
+            <% if (images.length > 1) { %>
+              <p class="detail-image-label">Gambar <%= index + 1 %> dari <%= images.length %></p>
+            <% } %>
+            <div class="inline-image-frame" data-image-frame tabindex="0" role="region" aria-label="Gambar jawaban <%= index + 1 %>">
+              <img class="preview" src="<%= imgSrc %>" alt="Gambar jawaban <%= index + 1 %> NISN <%= submission.nisn %>">
+            </div>
+            <figcaption><button class="button secondary" data-image-toggle type="button" aria-pressed="false">Ukuran asli</button></figcaption>
+          </figure>
+        <% }) %>
+      </div>
+    <% } else if (submission.note) { %>
+      <div class="note-answer-stage" style="margin-top: 1rem;">
+        <p class="eyebrow">Jawaban catatan / tautan</p>
+        <div class="note-answer-body preserve"><%- linkifyText(submission.note) %></div>
+      </div>
+    <% } else { %><p class="empty">Gambar tidak tersedia.</p><% } %>
+  </section>
+  <section class="panel">
+    <h2>NISN <%= submission.nisn %></h2>
+    <dl class="review-meta" style="margin-top: .85rem;">
+      <div><dt>Dikumpulkan</dt><dd class="tabular"><%= formatDate(submission.submitted_at) %></dd></div>
+      <div><dt>Catatan</dt><dd class="preserve"><%- submission.note ? linkifyText(submission.note) : 'Tidak ada catatan.' %></dd></div>
+    </dl>
+    <%- include('partials/submission-grade', { drawer: false, components, gradeEndpoint: '/admin/pengumpulan/' + submission.id + '/nilai' }) %>
+    <div class="actions" style="margin-top: 1rem;">
+      <a class="button secondary" href="/admin/nilai/<%= submission.student_id %>">Rekap nilai siswa</a>
+      <a class="button secondary" href="/admin/pengumpulan/<%= submission.id %>?ubah=1" data-open-dialog="submission-form">Ubah</a>
+      <%- include('partials/delete-button', { deletePath: '/admin/pengumpulan/' + submission.id + '/hapus',
+        deleteMessage: 'Hapus pengumpulan NISN ' + submission.nisn + ' untuk ' + submission.title + '? Gambar jawaban ikut dihapus.' }) %>
+    </div>
+  </section>
+</div>
+<%- include('partials/admin-end') %>

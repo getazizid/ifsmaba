@@ -1,0 +1,42 @@
+<%- include('partials/head', { shell: 'auth-shell' }) %>
+<main id="konten" class="auth-split">
+  <section class="auth-hero is-admin">
+    <header class="auth-hero-top">
+      <%- include('partials/brand', { href: '/' }) %>
+      <a class="button ghost auth-mobile-switch" href="/">Portal siswa</a>
+    </header>
+    <div class="auth-hero-body">
+      <p class="eyebrow">Panel Admin</p>
+      <h1><%= appName %> <%= schoolName %></h1>
+      <p class="login-lead">Panel administrasi pembelajaran <%= appName %> <%= schoolName %>.</p>
+    </div>
+    <p class="auth-hero-foot"><%= schoolName %> · Panel Administrasi <%= appName %></p>
+    <div class="paper-art" aria-hidden="true"><span></span><span></span><span><i></i><i></i><i></i></span></div>
+  </section>
+  <section class="auth-main" aria-labelledby="masuk-admin">
+    <div class="auth-main-top">
+      <a class="button secondary" href="/">Portal siswa</a>
+    </div>
+    <div class="auth-form-wrap">
+      <div class="auth-emblem" aria-hidden="true">
+        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" focusable="false">
+          <path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-4z"/>
+        </svg>
+      </div>
+      <p class="eyebrow">Akses admin</p>
+      <h2 id="masuk-admin">Masuk admin</h2>
+      <p class="muted auth-sub">Masuk menggunakan akun admin yang terdaftar.</p>
+      <%- include('partials/flash') %>
+      <form method="post" action="/admin/masuk" class="stack">
+        <%- csrfField %>
+        <label for="username">Username</label>
+        <input id="username" name="username" maxlength="60" autocomplete="username" required>
+        <%- include('partials/password-field', { label: 'Kata sandi', name: 'password', minimum: 0 }) %>
+        <button class="button primary" type="submit">Masuk</button>
+      </form>
+    </div>
+  </section>
+</main>
+<script src="<%= assets['password.js'] %>" defer></script>
+<%- include('partials/footer') %>

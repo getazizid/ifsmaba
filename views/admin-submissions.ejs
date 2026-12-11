@@ -1,0 +1,31 @@
+<%- include('partials/admin-start', { subtitle: 'Periksa jawaban siswa dan buka formulir penilaiannya.' }) %>
+<% const canAdd = students.length > 0 && assignments.length > 0; %>
+<% if (canAdd) { %>
+  <%- include('partials/submission-form', { edit: null, modalOpen: addOpen, closeHref: '/admin/pengumpulan' }) %>
+<% } %>
+<section class="panel">
+  <header class="section-heading">
+    <div>
+      <h2>Daftar pengumpulan</h2>
+      <p class="muted">Klik Pratinjau untuk memeriksa gambar jawaban dan mengisi nilai langsung.</p>
+    </div>
+    <% if (canAdd) { %>
+      <a class="button primary" href="/admin/pengumpulan?tambah=1" data-open-dialog="submission-form">Tambah pengumpulan</a>
+    <% } %>
+  </header>
+  <form method="get" action="/admin/pengumpulan" class="filter">
+    <label>Filter tugas
+      <select name="tugas">
+        <option value="">Semua tugas</option>
+        <% for (const item of assignments) { %>
+          <option value="<%= item.id %>" <%= item.id === assignment ? 'selected' : '' %>><%= item.title %></option>
+        <% } %>
+      </select>
+    </label>
+    <button class="button secondary" type="submit">Terapkan</button>
+    <% if (assignment) { %><a class="button secondary" href="/admin/pengumpulan">Reset</a><% } %>
+  </form>
+  <%- include('partials/submissions', { manage: true }) %>
+  <%- include('partials/pager', { base: '/admin/pengumpulan', query: assignment ? 'tugas=' + assignment + '&' : '' }) %>
+</section>
+<%- include('partials/admin-end') %>

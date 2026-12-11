@@ -1,0 +1,86 @@
+<%- include('partials/admin-start', { subtitle: 'Nilai berbobot dihitung dari nilai setiap komponen dikalikan bobotnya.' }) %>
+<%- include('partials/modal-start', {
+  modalId: 'grade-import', modalTitle: 'Impor nilai dari Excel',
+  modalOpen: importOpen, closeHref: '/admin/nilai'
+}) %>
+  <% if (components.length) {
+    const initialComponent = selectedComponent && components.some(item => item.id === selectedComponent)
+      ? selectedComponent : (components.length === 1 ? components[0].id : '');
+  %>
+    <p class="muted">Pilih komponen nilai, unduh templat Excel yang sudah berisi daftar siswa, isi kolom Nilai (0–100), lalu unggah kembali berkas .xlsx. Baris dengan nilai kosong dilewati.</p>
+    <p class="modal-message">
+      <a class="button secondary" href="/admin/nilai/template.xlsx<%= initialComponent ? '?komponen=' + initialComponent : '' %>" data-grade-template-link>Unduh templat Excel</a>
+    </p>
+    <form method="post" action="/admin/nilai/impor" enctype="multipart/form-data" class="stack">
+      <%- csrfField %>
+      <label>Komponen nilai
+        <select name="component_id" data-grade-template-select required>
+          <% if (components.length > 1) { %><option value="">Pilih komponen</option><% } %>
+          <% for (const item of components) { %>
+            <option value="<%= item.id %>" <%= initialComponent === item.id ? 'selected' : '' %>>
+              <%= item.name %> · <%= formatNumber(item.weight) %>%<%= item.class_name ? ' · ' + item.class_name : '' %>
+            </option>
+          <% } %>
+        </select>
+      </label>
+      <label>Berkas Excel
+        <div class="file-drop" data-file-drop>
+          <input type="file" name="workbook" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          <span class="file-drop-status" data-file-label>Pilih berkas .xlsx (maks. 2 MB dan 2.000 baris).</span>
+        </div>
+      </label>
+      <div class="actions modal-actions">
+        <a class="button secondary" href="/admin/nilai" data-close-dialog>Batal</a>
+        <button class="button primary" type="submit">Impor nilai</button>
+      </div>
+    </form>
+  <% } else { %>
+    <p class="empty">Belum ada komponen nilai untuk kelas ini. Buat <a href="/admin/nilai/komponen">komponen nilai</a> terlebih dahulu sebelum mengimpor nilai.</p>
+    <div class="actions modal-actions">
+      <a class="button secondary" href="/admin/nilai" data-close-dialog>Tutup</a>
+      <a class="button primary" href="/admin/nilai/komponen?tambah=1">Tambah komponen</a>
+    </div>
+  <% } %>
+</dialog>
+<section class="panel">
+  <header class="section-heading">
+    <div>
+      <h2>Rekap nilai</h2>
+      <p class="muted">Pantau progres bobot yang dinilai dan nilai akhir setiap siswa.</p>
+    </div>
+    <div class="actions">
+      <a class="button secondary" href="/admin/nilai/komponen">Atur komponen · <%= formatNumber(weight) %>%<%= selectedClass ? '' : ' tertinggi per kelas' %></a>
+      <a class="button primary" href="/admin/nilai?impor=1" data-open-dialog="grade-import">Impor Excel</a>
+    </div>
+  </header>
+  <form method="get" action="/admin/nilai" class="filter">
+    <label>Cari siswa<input name="q" value="<%= q %>" placeholder="Nama, NISN, atau kelas"></label>
+    <button class="button secondary" type="submit">Cari</button>
+    <% if (q) { %><a class="button secondary" href="/admin/nilai">Reset</a><% } %>
+  </form>
+  <% if (students.length) { %>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Siswa</th><th scope="col">Kelas</th><th scope="col">Bobot dinilai</th><th scope="col">Nilai berbobot</th><th scope="col">Aksi</th></tr></thead>
+        <tbody>
+          <% for (const item of students) {
+            const assessedPct = Math.max(0, Math.min(100, Number(item.assessed) || 0));
+          %>
+            <tr><td><strong><%= item.name %></strong><small class="tabular"><%= item.nisn %><%= item.active ? '' : ' · Nonaktif' %></small></td>
+              <td><%= item.class_name %></td>
+              <td>
+                <div class="mini-meter">
+                  <div class="mini-meter-track" aria-hidden="true"><div class="mini-meter-fill" style="width: <%= assessedPct %>%"></div></div>
+                  <span><%= formatNumber(item.assessed) %>%</span>
+                </div>
+              </td>
+              <td><%= Number(item.assessed) ? formatNumber(item.total) : '—' %></td>
+              <td><a class="action-chip primary" href="/admin/nilai/<%= item.id %>">Edit nilai</a></td></tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  <% } else { %><p class="empty">Tidak ada siswa untuk ditampilkan.</p><% } %>
+  <%- include('partials/pager', { base: '/admin/nilai', query: 'q=' + encodeURIComponent(q) + '&' }) %>
+</section>
+<%- include('partials/admin-end') %>

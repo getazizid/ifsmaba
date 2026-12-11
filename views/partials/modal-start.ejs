@@ -1,0 +1,6 @@
+<dialog class="modal" id="<%= modalId %>" aria-labelledby="<%= modalId %>-title" <%= modalOpen ? 'open data-auto-open' : '' %>>
+  <header class="section-heading modal-heading">
+    <h2 id="<%= modalId %>-title"><%= modalTitle %></h2>
+    <a class="button secondary icon-button" href="<%= closeHref %>" data-close-dialog aria-label="Tutup">×</a>
+  </header>
+  <% if (modalOpen && flash?.type === 'error') { %><%- include('flash') %><% } %>

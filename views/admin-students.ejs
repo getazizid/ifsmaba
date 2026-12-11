@@ -1,0 +1,143 @@
+<%- include('partials/admin-start', { subtitle: 'Atur NISN, nama, jenis kelamin, kelas, dan kata sandi akses portal siswa. Kata sandi awal adalah NISN.' }) %>
+  <%- include('partials/modal-start', {
+    modalId: 'student-form', modalTitle: edit ? 'Ubah data siswa' : 'Tambah siswa',
+    modalOpen: Boolean(edit || addOpen), closeHref: '/admin/siswa'
+  }) %>
+    <form method="post" action="/admin/siswa<%= edit ? '/' + edit.id : '' %>" class="stack">
+      <%- csrfField %>
+      <label>NISN<input name="nisn" value="<%= edit?.nisn || '' %>" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required></label>
+      <label>Nama lengkap<input name="name" value="<%= edit?.name || '' %>" maxlength="120" required></label>
+      <label>Jenis kelamin
+        <select name="gender">
+          <option value="" <%= !edit?.gender ? 'selected' : '' %>>Pilih jenis kelamin</option>
+          <option value="L" <%= edit?.gender === 'L' ? 'selected' : '' %>>Laki-laki</option>
+          <option value="P" <%= edit?.gender === 'P' ? 'selected' : '' %>>Perempuan</option>
+        </select>
+      </label>
+      <label>Kelas<input name="class_name" value="<%= edit ? edit.class_name : selectedClass %>" maxlength="60" placeholder="Contoh: XI IPA 1" required></label>
+      <label for="student-form-password"><%= edit ? 'Kata sandi baru (opsional)' : 'Kata sandi awal (opsional)' %></label>
+      <div class="password-field">
+        <input id="student-form-password" name="password" type="password" minlength="6" maxlength="200" autocomplete="new-password"
+          placeholder="<%= edit ? 'Kosongkan jika tetap' : 'Kosongkan untuk pakai NISN' %>">
+        <button class="password-toggle" type="button" aria-controls="student-form-password"
+          aria-label="Tampilkan kata sandi siswa" aria-pressed="false" data-password-toggle hidden>
+          <span class="eye-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <span class="muted hint" style="margin-top: -.45rem;">
+        <% if (edit) { %>
+          Kosongkan jika tidak ingin mengubah kata sandi. Status saat ini: <strong><%= edit.has_password ? 'Kustom' : 'Bawaan (NISN)' %></strong>.
+        <% } else { %>
+          Kosongkan agar kata sandi awal sama dengan NISN (minimal 6 karakter jika diisi).
+        <% } %>
+      </span>
+      <label class="check"><input type="checkbox" name="active" <%= !edit || edit.active ? 'checked' : '' %>> Siswa aktif</label>
+      <div class="actions modal-actions"><a class="button secondary" href="/admin/siswa" data-close-dialog>Batal</a>
+        <button class="button primary" type="submit">Simpan siswa</button></div>
+    </form>
+  </dialog>
+  <%- include('partials/modal-start', {
+    modalId: 'student-password-modal', modalTitle: 'Atur kata sandi siswa',
+    modalOpen: false, closeHref: '/admin/siswa'
+  }) %>
+    <dl class="review-meta">
+      <div><dt>Siswa</dt><dd><strong data-pw-student-name></strong> <span class="muted tabular" data-pw-student-nisn></span></dd></div>
+      <div><dt>Status kata sandi</dt><dd><span class="badge gray" data-pw-status-badge></span></dd></div>
+    </dl>
+    <form method="post" id="student-password-form" class="stack">
+      <%- csrfField %>
+      <label for="student-new-password">Kata sandi baru</label>
+      <div class="password-field">
+        <input id="student-new-password" name="new_password" type="password" minlength="6" maxlength="200" autocomplete="new-password" required placeholder="Minimal 6 karakter">
+        <button class="password-toggle" type="button" aria-controls="student-new-password"
+          aria-label="Tampilkan kata sandi baru" aria-pressed="false" data-password-toggle hidden>
+          <span class="eye-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <span class="muted hint" style="margin-top: -.45rem;">Berisi 6–200 karakter. Sesi aktif siswa otomatis keluar setelah diubah.</span>
+      <div class="actions modal-actions">
+        <button class="button secondary" type="button" data-close-dialog>Batal</button>
+        <button class="button primary" type="submit">Simpan kata sandi</button>
+      </div>
+    </form>
+    <div id="student-password-reset-wrap" class="password-reset-box" hidden>
+      <p class="muted">Atau kembalikan kata sandi ke NISN siswa agar bisa masuk dengan NISN masing-masing.</p>
+      <form method="post" id="student-password-reset-form">
+        <%- csrfField %>
+        <button class="button danger" type="submit">Reset ke NISN</button>
+      </form>
+    </div>
+  </dialog>
+  <%- include('partials/modal-start', {
+    modalId: 'student-import', modalTitle: 'Impor data siswa dari Excel',
+    modalOpen: importOpen, closeHref: '/admin/siswa'
+  }) %>
+    <p class="muted">Isi templat lalu unggah berkas .xlsx. NISN yang sudah terdaftar akan memperbarui data siswa tersebut.</p>
+    <p class="modal-message"><a class="button secondary" href="/admin/siswa/template.xlsx">Unduh templat Excel</a></p>
+    <form method="post" action="/admin/siswa/impor" enctype="multipart/form-data" class="stack">
+      <%- csrfField %>
+      <label>Berkas Excel
+        <div class="file-drop" data-file-drop>
+          <input type="file" name="workbook" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          <span class="file-drop-status" data-file-label>Pilih berkas .xlsx (maks. 2 MB dan 2.000 baris).</span>
+        </div>
+      </label>
+      <div class="actions modal-actions">
+        <a class="button secondary" href="/admin/siswa" data-close-dialog>Batal</a>
+        <button class="button primary" type="submit">Impor siswa</button>
+      </div>
+    </form>
+  </dialog>
+  <section class="panel">
+    <header class="section-heading">
+      <div>
+        <h2>Daftar siswa</h2>
+        <p class="muted">Kelola data siswa secara manual atau impor massal via Excel.</p>
+      </div>
+      <div class="actions">
+        <a class="button secondary" href="/admin/siswa?impor=1" data-open-dialog="student-import">Impor Excel</a>
+        <a class="button primary" href="/admin/siswa?tambah=1" <% if (!edit) { %>data-open-dialog="student-form"<% } %>>Tambah siswa</a>
+      </div>
+    </header>
+    <form method="get" action="/admin/siswa" class="filter">
+      <label>Cari siswa<input name="q" value="<%= q %>" placeholder="Nama, NISN, atau kelas"></label>
+      <button class="button secondary" type="submit">Cari</button>
+      <% if (q) { %><a class="button secondary" href="/admin/siswa">Reset</a><% } %>
+    </form>
+    <% if (students.length) { %>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Siswa</th><th scope="col">Jenis kelamin</th><th scope="col">Kelas</th><th scope="col">Kata sandi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
+          <tbody>
+            <% for (const item of students) { %>
+              <tr><td><strong><%= item.name %></strong><small class="tabular"><%= item.nisn %></small></td>
+                <td>
+                  <% if (item.gender) { %>
+                    <span class="gender-pill <%= item.gender === 'L' ? 'is-male' : 'is-female' %>"><%= formatGender(item.gender) %></span>
+                  <% } else { %>
+                    <span class="muted">—</span>
+                  <% } %>
+                </td>
+                <td><%= item.class_name %></td>
+                <td><span class="badge <%= item.has_password ? 'accent' : 'gray' %>"><%= item.has_password ? 'Kustom' : 'NISN' %></span></td>
+                <td><span class="badge <%= item.active ? 'success' : 'gray' %>"><%= item.active ? 'Aktif' : 'Nonaktif' %></span></td>
+                <td><div class="actions row-actions">
+                  <a class="action-chip" href="/admin/siswa/<%= item.id %>">Ubah</a>
+                  <button class="action-chip primary" type="button"
+                    data-password-modal
+                    data-student-name="<%= item.name %>"
+                    data-student-nisn="<%= item.nisn %>"
+                    data-has-password="<%= Boolean(item.has_password) %>"
+                    data-password-action="/admin/siswa/<%= item.id %>/kata-sandi"
+                    data-reset-action="/admin/siswa/<%= item.id %>/kata-sandi/reset">Kata sandi</button>
+                  <%- include('partials/delete-button', { deletePath: '/admin/siswa/' + item.id + '/hapus',
+                    deleteMessage: 'Hapus ' + item.name + '? Semua nilai dan pengumpulan siswa ini ikut dihapus.' }) %>
+                </div></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %><p class="empty"><%= q ? 'Siswa tidak ditemukan.' : 'Belum ada data siswa.' %></p><% } %>
+    <%- include('partials/pager', { base: '/admin/siswa', query: 'q=' + encodeURIComponent(q) + '&' }) %>
+  </section>
+<%- include('partials/admin-end') %>

@@ -1,0 +1,569 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { createHash, randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+import mysql from 'mysql2/promise';
+import { readSheet } from 'read-excel-file/node';
+import writeExcelFile from 'write-excel-file/node';
+import { createApp } from '../src/app.js';
+import { makePool, rows } from '../src/db.js';
+import { dateInput, gradeSummary, hashPassword, mark, parseDate, UserError } from '../src/domain.js';
+import { imageType, makeDrive } from '../src/drive.js';
+import { migrateAssignmentSubmissionMode, migrateScoreNotes, migrateStudentGender, migrateStudentPasswords, migrateSubmissionImages } from '../src/migrate.js';
+import { xlsxMime } from '../src/student-workbook.js';
+
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQioAAAAASUVORK5CYII=', 'base64');
+
+test('Bobot, nilai nol, dan nilai kosong dihitung terpisah', () => {
+  assert.deepEqual(gradeSummary([
+    { weight: '33.33', score: '78.12' }, { weight: '33.33', score: '0' }, { weight: '33.34', score: null }
+  ]), { weight: 100, assessed: 66.66, total: 26.037396 });
+  assert.equal(mark('98,25', 'UH'), 98.25);
+  assert.throws(() => mark('100.01', 'UH'), UserError);
+});
+
+test('Tanggal WIB disimpan sebagai UTC dan tanggal mustahil ditolak', () => {
+  const deadline = parseDate('2026-12-16T08:00');
+  assert.equal(deadline.toISOString(), '2026-12-16T01:00:00.000Z');
+  assert.equal(dateInput(deadline), '2026-12-16T08:00');
+  assert.throws(() => parseDate('2026-02-29T08:00'), UserError);
+});
+
+test('Adapter Drive mengirim rahasia dari server dan memeriksa isi gambar', async () => {
+  const secret = 'secret-for-unit-tests-00000000000000';
+  const id = 'testDrive-abcdefgh';
+  const actions = [];
+  const drive = makeDrive('https://script.google.com/macros/s/test/exec', secret, async (_url, options) => {
+    const body = JSON.parse(options.body);
+    actions.push(body.action);
+    assert.equal(body.secret, secret);
+    if (body.action === 'upload') assert.equal(body.base64, png.toString('base64'));
+    if (body.action === 'read' || body.action === 'remove') assert.equal(body.id, id);
+    return Response.json({ ok: true, id, base64: png.toString('base64') });
+  });
+  assert.equal(await drive.upload('tugas-test.png', png, imageType(png)), id);
+  assert.deepEqual(await drive.read(id, 'image/png'), png);
+  await drive.remove(id);
+  await drive.check();
+  assert.deepEqual(actions, ['upload', 'read', 'remove', 'ping']);
+  assert.equal(imageType(Buffer.from('<script>alert(1)</script>')), null);
+});
+
+function client(base) {
+  let cookie = '';
+  let token;
+  async function request(path, body, accept) {
+    const headers = new Headers({ 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '192.0.2.5' });
+    if (cookie) headers.set('Cookie', cookie);
+    if (accept) headers.set('Accept', accept);
+    let method = 'GET';
+    if (body) {
+      method = 'POST';
+      if (body instanceof FormData) {
+        body.set('_csrf', token);
+      } else {
+        body = new URLSearchParams({ _csrf: token, ...body });
+      }
+    }
+    const result = await fetch(base + path, { method, headers, body, redirect: 'manual' });
+    const updated = result.headers.get('set-cookie');
+    if (updated) {
+      assert.match(updated, /; Secure(?:;|$)/i);
+      cookie = updated.split(';')[0];
+    }
+    return result;
+  }
+  return {
+    request,
+    async page(path, expected = 200) {
+      const result = await request(path);
+      const html = await result.text();
+      assert.equal(result.status, expected, path + '\n' + html.slice(0, 500));
+      token = html.match(/name="_csrf" value="([a-f0-9]{64})"/)?.[1] || token;
+      return html;
+    },
+    async post(path, data, expected = 303) {
+      const result = await request(path, data);
+      assert.equal(result.status, expected, path + '\n' + (await result.text()).slice(0, 500));
+      return result.headers.get('location');
+    }
+  };
+}
+
+test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
+  skip: !process.env.TEST_MYSQL_PORT && 'Isi TEST_MYSQL_PORT untuk mengaktifkan integrasi MySQL.'
+}, async t => {
+  const connection = {
+    host: '127.0.0.1',
+    port: Number(process.env.TEST_MYSQL_PORT),
+    user: process.env.TEST_MYSQL_USER || 'root',
+    password: process.env.TEST_MYSQL_PASSWORD || '',
+    timezone: 'Z'
+  };
+  const schemaName = 'ruang_tugas_test_' + randomBytes(6).toString('hex');
+  const setup = await mysql.createConnection({ ...connection, multipleStatements: true });
+  let db;
+  let server;
+  t.after(async () => {
+    if (server) await new Promise(resolve => server.close(resolve));
+    await db?.end();
+    try {
+      await setup.query('DROP DATABASE IF EXISTS ??', [schemaName]);
+    } finally {
+      await setup.end();
+    }
+  });
+  await setup.query('CREATE DATABASE ?? CHARACTER SET utf8mb4', [schemaName]);
+  await setup.query('USE ??', [schemaName]);
+  const schema = await readFile(new URL('../sql/schema.sql', import.meta.url), 'utf8');
+  await setup.query(schema
+    .replace('  password_hash VARCHAR(255) DEFAULT NULL,', '')
+    .replace('  gender CHAR(1) DEFAULT NULL,', '')
+    .replace("  note VARCHAR(500) NOT NULL DEFAULT '',", '')
+    .replace("  submission_mode VARCHAR(20) NOT NULL DEFAULT 'image_or_note',", ''));
+  await migrateStudentPasswords(setup);
+  await migrateStudentPasswords(setup);
+  await migrateStudentGender(setup);
+  await migrateStudentGender(setup);
+  await migrateScoreNotes(setup);
+  await migrateScoreNotes(setup);
+  await migrateAssignmentSubmissionMode(setup);
+  await migrateAssignmentSubmissionMode(setup);
+  await migrateSubmissionImages(setup);
+  await migrateSubmissionImages(setup);
+  db = makePool({ ...connection, database: schemaName });
+  const password = 'kata-sandi-admin-uji';
+  await rows(db, 'INSERT INTO admins (username, password_hash) VALUES (?, ?)', ['admin', await hashPassword(password)]);
+  const files = new Map();
+  let driveUnavailable = false;
+  const drive = {
+    async upload(name, bytes) {
+      if (driveUnavailable) throw new UserError('Drive uji gagal.');
+      const id = 'test-drive-' + name;
+      files.set(id, bytes);
+      return id;
+    },
+    async read(id) { return files.get(id); },
+    async remove(id) { files.delete(id); }
+  };
+  server = createApp({
+    appName: 'Informatika', schoolName: 'SMAN 1 Batu', secret: randomBytes(32).toString('hex'),
+    production: true, trustProxy: 1
+  }, db, drive).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const admin = client(base);
+  const student = client(base);
+  const otherSession = client(base);
+  const otherStudent = client(base);
+  const formData = (bytes = png) => {
+    const data = new FormData();
+    data.set('image', new Blob([bytes], { type: 'image/png' }), 'jawaban.png');
+    data.set('note', 'Catatan siswa');
+    return data;
+  };
+  const workbookData = async cells => {
+    const data = new FormData();
+    const workbook = await writeExcelFile([['NISN', 'Nama', 'Kelas', 'Status'], ...cells]).toBuffer();
+    data.set('workbook', new Blob([workbook], { type: xlsxMime }), 'siswa.xlsx');
+    return data;
+  };
+
+  const health = await fetch(base + '/health');
+  assert.deepEqual(await health.json(), { ok: true });
+  const loginPage = await fetch(base);
+  const loginMarkup = await loginPage.text();
+  assert.match(loginMarkup, /Informatika/);
+  assert.match(loginMarkup, /SMAN 1 Batu/);
+  const stylesheetPath = loginMarkup.match(/href="(\/assets\/app\.css\?v=[a-f0-9]{12})"/)?.[1];
+  assert.ok(stylesheetPath);
+  const stylesheet = await fetch(base + stylesheetPath);
+  assert.equal(stylesheet.status, 200);
+  assert.match(stylesheet.headers.get('content-type'), /text\/css/);
+  const css = Buffer.from(await stylesheet.arrayBuffer());
+  assert.match(css.toString('utf8'), /--primary: #1759c3/);
+  assert.equal(new URL(base + stylesheetPath).searchParams.get('v'), createHash('sha256').update(css).digest('hex').slice(0, 12));
+  assert.match(await admin.page('/admin/masuk'), /data-password-toggle/);
+  await admin.post('/admin/masuk', { username: 'admin', password, _csrf: 'salah' }, 403);
+  await admin.post('/admin/masuk', { username: 'admin', password: 'salah' }, 401);
+  assert.equal(await admin.post('/admin/masuk', { username: 'admin', password }), '/admin');
+  const adminMarkup = await admin.page('/admin');
+  assert.equal([...adminMarkup.matchAll(/<svg class="menu-icon"/g)].length, 7);
+  assert.match(await admin.page('/admin/siswa?kelas='), /<dialog[^>]+id="student-form"/);
+  assert.match(await admin.page('/admin/siswa?impor=1'), /<dialog[^>]+id="student-import"[^>]+open data-auto-open/);
+  assert.equal((await student.request('/admin/siswa/template.xlsx')).status, 303);
+  const template = await admin.request('/admin/siswa/template.xlsx');
+  assert.equal(template.status, 200);
+  assert.equal(template.headers.get('content-type'), xlsxMime);
+  assert.match(template.headers.get('content-disposition'), /attachment;.*template-data-siswa.xlsx/);
+  assert.deepEqual(await readSheet(Buffer.from(await template.arrayBuffer()), 'Data Siswa'),
+    [['NISN', 'Nama', 'Kelas', 'Jenis Kelamin', 'Status']]);
+  assert.match(await admin.page('/admin/siswa?tambah=1'), /<dialog[^>]+id="student-form"[^>]+open data-auto-open/);
+  await admin.post('/admin/siswa', { nisn: '0012345678', name: 'Siswa Uji', class_name: 'XI-A', gender: 'L', active: 'on' });
+  await admin.post('/admin/siswa', { nisn: '0012345679', name: 'Siswa lain', class_name: 'XI-B', gender: 'P', active: 'on' });
+  const studentListPage = await admin.page('/admin/siswa?kelas=');
+  assert.match(studentListPage, /Laki-laki/);
+  assert.match(studentListPage, /Perempuan/);
+  assert.match(await admin.page('/admin/siswa/1'), /0012345678/);
+  await admin.post('/admin/siswa/1', { nisn: '0012345678', name: 'Siswa Uji', class_name: 'XI-A', gender: 'L', active: 'on' });
+  await admin.page('/admin/tugas');
+  await admin.post('/admin/tugas', { title: 'Tugas IPA', description: 'Jawab soal', class_name: 'XI-A', published: 'on' });
+  await admin.post('/admin/tugas', { title: 'Tugas kelas lain', description: 'Untuk XI-B', class_name: 'XI-B', published: 'on' });
+  await admin.post('/admin/tugas', { title: 'Tugas lama', description: 'Tenggat lampau', due_at: '2000-01-01T07:00', published: 'on' });
+  await admin.post('/admin/tugas', { title: 'Tugas draf', description: 'Belum terbit' });
+  assert.match(await admin.page('/admin/tugas/1'), /Tugas IPA/);
+  await admin.post('/admin/tugas/1', { title: 'Tugas IPA', description: 'Jawab soal', class_name: 'XI-A', published: 'on' });
+
+  assert.equal(await student.post('/siswa/tugas/1/kirim', formData()), '/');
+  assert.match(await student.page('/'), /name="password" type="password"/);
+  await student.post('/masuk', { nisn: '9999999999', password: '9999999999' }, 401);
+  await student.post('/masuk', { nisn: '0012345678' }, 401);
+  assert.equal(await student.post('/masuk', { nisn: '0012345678', password: '0012345678' }), '/siswa');
+  await otherSession.page('/');
+  await otherSession.post('/masuk', { nisn: '0012345678', password: '0012345678' });
+  assert.match(await student.page('/siswa'), /href="\/siswa\/kata-sandi"/);
+  assert.match(await student.page('/siswa/kata-sandi'), /name="new_password" type="password"/);
+  const change = {
+    current_password: '0012345678',
+    new_password: 'kata-sandi-siswa-uji',
+    confirm_password: 'kata-sandi-siswa-uji'
+  };
+  await student.post('/siswa/kata-sandi', { ...change, _csrf: 'salah' }, 403);
+  await student.post('/siswa/kata-sandi', { ...change, current_password: 'salah' }, 400);
+  await student.post('/siswa/kata-sandi', { ...change, confirm_password: 'berbeda' }, 400);
+  assert.equal(await student.post('/siswa/kata-sandi', change), '/siswa');
+  assert.match(await student.page('/siswa'), /Kata sandi berhasil diubah/);
+  assert.equal((await otherSession.request('/siswa')).headers.get('location'), '/');
+  await otherSession.page('/');
+  await otherSession.post('/masuk', { nisn: '0012345678', password: '0012345678' }, 401);
+  assert.equal(await otherSession.post('/masuk', { nisn: '0012345678', password: change.new_password }), '/siswa');
+  const tasks = await student.page('/siswa');
+  assert.match(tasks, /Tugas IPA/);
+  assert.match(tasks, /Ditutup/);
+  assert.match(tasks, /Belum ada nilai/);
+  assert.doesNotMatch(tasks, /Tugas kelas lain|Tugas draf/);
+  await student.post('/siswa/tugas/2/kirim', formData());
+  await student.post('/siswa/tugas/3/kirim', formData());
+  await student.post('/siswa/tugas/4/kirim', formData());
+  await student.post('/siswa/tugas/1/kirim', { note: '   ' });
+  assert.match(await student.page('/siswa'), /Unggah gambar jawaban atau isi catatan\/tautan/);
+  await student.post('/siswa/tugas/1/kirim', formData(Buffer.from('bukan gambar')));
+  assert.match(await student.page('/siswa'), /Pilih gambar/);
+  driveUnavailable = true;
+  await student.post('/siswa/tugas/1/kirim', formData());
+  assert.match(await student.page('/siswa'), /Drive uji gagal/);
+  assert.equal((await rows(db, 'SELECT COUNT(*) AS count FROM submissions'))[0].count, 0);
+  driveUnavailable = false;
+  await Promise.all([
+    student.post('/siswa/tugas/1/kirim', formData()),
+    student.post('/siswa/tugas/1/kirim', formData())
+  ]);
+  assert.match(await student.page('/siswa'), /Terkumpul/);
+  assert.equal(files.size, 1);
+  const [submission] = await rows(db, 'SELECT id, note FROM submissions');
+  assert.equal(submission.note, 'Catatan siswa');
+  assert.equal((await student.request('/admin/pengumpulan/' + submission.id + '/gambar')).status, 303);
+  const submissions = await admin.page('/admin/pengumpulan?tugas=1');
+  assert.match(submissions, /<strong>0012345678<\/strong>/);
+  assert.doesNotMatch(submissions, /Siswa Uji|Siswa lain|data-student=|data-class=/);
+  assert.match(submissions, /id="submission-preview"/);
+  assert.match(submissions, /data-review-trigger/);
+  assert.match(submissions, /<button[^>]+data-image-toggle[^>]*>Ukuran asli<\/button>/);
+  assert.doesNotMatch(submissions, /target="_blank"/);
+  const submissionDetail = await admin.page('/admin/pengumpulan/' + submission.id);
+  assert.match(submissionDetail, /Catatan siswa/);
+  assert.match(submissionDetail, /<h2>NISN 0012345678<\/h2>/);
+  assert.doesNotMatch(submissionDetail, /Siswa Uji|Siswa lain/);
+  const latest = await admin.page('/admin');
+  assert.match(latest, /<strong>0012345678<\/strong>/);
+  assert.doesNotMatch(latest, /Siswa Uji|Siswa lain/);
+  assert.match(submissionDetail, /<img[^>]+src="\/admin\/pengumpulan\/\d+\/gambar"/);
+  assert.doesNotMatch(submissionDetail, /<a[^>]+href="\/admin\/pengumpulan\/\d+\/gambar"/);
+  const image = await admin.request('/admin/pengumpulan/' + submission.id + '/gambar');
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+
+  assert.match(await admin.page('/admin/pengumpulan?tambah=1'), /id="submission-form"[^>]+open data-auto-open/);
+  const manual = formData();
+  manual.set('student_id', '2');
+  manual.set('assignment_id', '1');
+  await admin.post('/admin/pengumpulan', manual);
+  const [manualSaved] = await rows(db, 'SELECT id, drive_id FROM submissions WHERE student_id = 2');
+  assert.ok(manualSaved);
+  assert.doesNotMatch(await admin.page('/admin/siswa?kelas=XI-B'), /0012345678/);
+  assert.doesNotMatch(await admin.page('/admin/tugas'), /Tugas IPA/);
+  const scopedAnswers = await admin.page('/admin/pengumpulan');
+  assert.match(scopedAnswers, /data-nisn="0012345679"/);
+  assert.doesNotMatch(scopedAnswers, /data-nisn="0012345678"/);
+  assert.doesNotMatch(await admin.page('/admin/nilai'), /0012345678/);
+  await admin.page('/admin/siswa?kelas=');
+  const update = formData();
+  update.set('student_id', '2');
+  update.set('assignment_id', '1');
+  update.set('note', 'Gambar diganti');
+  assert.match(await admin.page(`/admin/pengumpulan/${manualSaved.id}?ubah=1`), /Ubah pengumpulan/);
+  await admin.post(`/admin/pengumpulan/${manualSaved.id}`, update);
+  const [updated] = await rows(db, 'SELECT id, drive_id, note FROM submissions WHERE student_id = 2');
+  assert.notEqual(updated.drive_id, manualSaved.drive_id);
+  assert.equal(updated.note, 'Gambar diganti');
+  for (let count = 0; count < 20 && files.has(manualSaved.drive_id); count++) await delay(10);
+  assert.equal(files.has(manualSaved.drive_id), false);
+  await admin.post(`/admin/pengumpulan/${manualSaved.id}/hapus`, {});
+  assert.equal((await rows(db, 'SELECT id FROM submissions WHERE student_id = 2')).length, 0);
+
+  assert.match(await admin.page('/admin/nilai/komponen'), /id="component-form"/);
+  await admin.post('/admin/nilai/komponen', { name: 'Tugas 1', weight: '25', assignment_id: '1' });
+  await admin.post('/admin/nilai/komponen', { name: 'UH 1', weight: '75' });
+  await admin.post('/admin/nilai/komponen', { name: 'Presentasi 1', weight: '10' });
+  assert.match(await admin.page('/admin/nilai/komponen/1'), /Total bobot maksimal 100%/);
+  await admin.post('/admin/nilai/komponen/1', { name: 'Tugas 1', weight: '25', assignment_id: '1' });
+  assert.match(await admin.page('/admin/nilai/1'), /Tugas IPA/);
+  assert.match(await admin.page('/admin/nilai/1?tambah=1'), /id="grade-form"[^>]+open data-auto-open/);
+  const inlinePath = '/admin/pengumpulan/' + submission.id + '/nilai';
+  const inlineOptions = await admin.request(inlinePath);
+  const inlineData = await inlineOptions.json();
+  assert.deepEqual(inlineData.student, { name: 'Siswa Uji', className: 'XI-A' });
+  assert.deepEqual(inlineData.components.map(item => [item.name, item.score]), [['Tugas 1', null]]);
+  assert.equal((await student.request(inlinePath)).status, 303);
+  assert.equal((await admin.request(inlinePath, { component_id: '2', score: '90' }, 'application/json')).status, 422);
+  assert.equal((await admin.request(inlinePath, { component_id: '1', score: '79', _csrf: 'salah' }, 'application/json')).status, 403);
+  const inlineSaved = await admin.request(inlinePath, { component_id: '1', score: '79' }, 'application/json');
+  assert.deepEqual(await inlineSaved.json(), { message: 'Nilai disimpan.', score: 79 });
+  assert.match(await admin.page('/admin/pengumpulan/' + submission.id), /name="score"[^>]+value="79.00"/);
+  await admin.post(inlinePath, { component_id: '1', score: '80' });
+  assert.match(await admin.page('/admin/nilai?q=XI-A'), /<td>20<\/td>/);
+  const partialGrade = await student.page('/siswa');
+  assert.match(partialGrade, /<strong>20<small> \/ 100<\/small>/);
+  assert.match(partialGrade, /Bobot yang sudah dinilai 25% dari 100%/);
+  assert.match(partialGrade, /Sementara/);
+  await otherStudent.page('/');
+  await otherStudent.post('/masuk', { nisn: '0012345679', password: '0012345679' });
+  assert.match(await otherStudent.page('/siswa?siswa=1'), /Belum ada nilai/);
+  await admin.post('/admin/nilai/2', { component_id: '1', score: '0' });
+  assert.match(await otherStudent.page('/siswa'), /<strong>0<small> \/ 100<\/small>/);
+  await admin.post('/admin/nilai/1', { component_id: '2', score: '85' });
+  assert.match(await admin.page('/admin/nilai/1?ubah=2'), /Ubah nilai/);
+  await admin.post('/admin/nilai/1/2', { score: '90', note: 'Perhatikan kemandirian pengerjaan' });
+  assert.match(await admin.page('/admin/nilai/1'), /87,5/);
+  assert.match(await admin.page('/admin/nilai/1'), /Perhatikan kemandirian pengerjaan/);
+  const completeGrade = await student.page('/siswa?siswa=2');
+  assert.match(completeGrade, /<strong>87,5<small> \/ 100<\/small>/);
+  assert.match(completeGrade, /Perhatikan kemandirian pengerjaan/);
+  assert.doesNotMatch(completeGrade, /Sementara/);
+  await admin.post('/admin/nilai/1/2/hapus', {});
+  assert.match(await admin.page('/admin/nilai?q=XI-A'), /<td>20<\/td>/);
+  await admin.post('/admin/tugas/1/hapus', {});
+  assert.equal((await rows(db, 'SELECT id FROM submissions WHERE assignment_id = 1')).length, 0);
+  assert.equal((await rows(db, 'SELECT assignment_id FROM grade_components WHERE id = 1'))[0].assignment_id, null);
+  assert.match(await admin.page('/admin/nilai?q=XI-A'), /<td>20<\/td>/);
+  await admin.post('/admin/nilai/komponen/1/hapus', {});
+  assert.equal((await rows(db, 'SELECT component_id FROM scores WHERE component_id = 1')).length, 0);
+  assert.match(await admin.page('/admin/nilai/komponen'), /Komponen dihapus/);
+  await admin.post('/admin/nilai/1', { component_id: '2', score: '90' });
+  await admin.post('/admin/siswa/1/hapus', {});
+  assert.equal((await rows(db, 'SELECT student_id FROM scores WHERE student_id = 1')).length, 0);
+  assert.equal((await rows(db, 'SELECT id FROM students WHERE id = 1')).length, 0);
+  await admin.post('/admin/nilai/2', { component_id: '2', score: '84' });
+  assert.equal(await admin.post('/admin/siswa/impor', await workbookData([
+    ['0000008080', 'Siswa baru', 'XI-C', 'Nonaktif'],
+    ['0012345679', 'Siswa yang diperbarui', 'XI-B', null]
+  ])), '/admin/siswa');
+  assert.match(await admin.page('/admin/siswa?q=0000008080'), /2 data siswa berhasil diimpor/);
+  const [newStudent] = await rows(db, 'SELECT nisn, active FROM students WHERE nisn = ?', ['0000008080']);
+  assert.equal(newStudent.nisn, '0000008080');
+  assert.equal(newStudent.active, 0);
+  assert.equal((await rows(db, 'SELECT name FROM students WHERE id = 2'))[0].name, 'Siswa yang diperbarui');
+  assert.equal((await rows(db, 'SELECT COUNT(*) AS count FROM scores WHERE student_id = 2'))[0].count, 1);
+  assert.equal(await admin.post('/admin/siswa/impor', await workbookData([
+    ['0000008181', 'Tidak disimpan', 'XI-C', null],
+    ['123', 'NISN tidak valid', 'XI-C', null]
+  ])), '/admin/siswa?impor=1');
+  assert.match(await admin.page('/admin/siswa?impor=1'), /Baris 3: NISN harus berisi 10 digit/);
+  assert.equal((await rows(db, 'SELECT id FROM students WHERE nisn = ?', ['0000008181'])).length, 0);
+  await admin.post('/admin/nilai/komponen', { name: 'Praktik', weight: '25', class_name: 'XI-B' });
+  await admin.post('/admin/nilai/komponen', { name: 'Praktik', weight: '25', class_name: 'XI-C' });
+  const practice = await rows(db, "SELECT id, class_name FROM grade_components WHERE name = 'Praktik' ORDER BY class_name");
+  assert.equal(practice.length, 2);
+  assert.match(await admin.page('/admin/nilai/komponen?kelas=XI-B'), new RegExp('/komponen/' + practice[0].id));
+  assert.doesNotMatch(await admin.page('/admin/nilai/komponen'), new RegExp('/komponen/' + practice[1].id));
+  await admin.post('/admin/nilai/komponen', { name: 'Melebihi bobot', weight: '1' });
+  assert.match(await admin.page('/admin/nilai/komponen?tambah=1'), /Total bobot maksimal 100%/);
+  await admin.post('/admin/nilai/2', { component_id: String(practice[1].id), score: '80' });
+  assert.match(await admin.page('/admin/nilai/2'), /tidak ditemukan/);
+  await admin.post('/admin/nilai/2', { component_id: String(practice[0].id), score: '80' });
+  assert.match(await otherStudent.page('/siswa'), /<strong>83<small> \/ 100/);
+
+  // Admin set and reset student password + 5-column Excel gender import
+  await admin.post('/admin/siswa/2/kata-sandi', { new_password: 'SandiAdmin2026' });
+  assert.match(await admin.page('/admin/siswa?q=0012345679'), /Kata sandi siswa diperbarui/);
+  const kicked1 = await otherStudent.request('/siswa');
+  assert.equal(kicked1.status, 303);
+  await kicked1.text();
+  await otherStudent.page('/');
+  await otherStudent.post('/masuk', { nisn: '0012345679', password: '0012345679' }, 401);
+  assert.equal(await otherStudent.post('/masuk', { nisn: '0012345679', password: 'SandiAdmin2026' }), '/siswa');
+  await admin.post('/admin/siswa/2/kata-sandi/reset', {});
+  assert.match(await admin.page('/admin/siswa?q=0012345679'), /Kata sandi siswa direset ke NISN/);
+  const kicked2 = await otherStudent.request('/siswa');
+  assert.equal(kicked2.status, 303);
+  await kicked2.text();
+  await otherStudent.page('/');
+  await otherStudent.post('/masuk', { nisn: '0012345679', password: 'SandiAdmin2026' }, 401);
+  assert.equal(await otherStudent.post('/masuk', { nisn: '0012345679', password: '0012345679' }), '/siswa');
+
+  const genderWorkbook = new FormData();
+  const genderBuffer = await writeExcelFile([
+    ['NISN', 'Nama', 'Kelas', 'Jenis Kelamin', 'Status'],
+    ['0000009090', 'Siswa Gender', 'XI-C', 'P', 'Aktif']
+  ]).toBuffer();
+  genderWorkbook.set('workbook', new Blob([genderBuffer], { type: xlsxMime }), 'siswa-gender.xlsx');
+  await admin.post('/admin/siswa/impor', genderWorkbook);
+  assert.equal((await rows(db, 'SELECT gender FROM students WHERE nisn = ?', ['0000009090']))[0].gender, 'P');
+
+  // Excel grade template & import (including component without assignment: UH 1)
+  assert.equal((await student.request('/admin/nilai/template.xlsx')).status, 303);
+  await admin.page('/admin/nilai?kelas=&impor=1');
+  assert.match(await admin.page('/admin/nilai?impor=1'), /<dialog[^>]+id="grade-import"[^>]+open data-auto-open/);
+  const gradeTpl = await admin.request('/admin/nilai/template.xlsx?komponen=2');
+  assert.equal(gradeTpl.status, 200);
+  assert.equal(gradeTpl.headers.get('content-type'), xlsxMime);
+  assert.match(gradeTpl.headers.get('content-disposition'), /attachment;.*template-nilai-siswa.xlsx/);
+  const gradeRows = await readSheet(Buffer.from(await gradeTpl.arrayBuffer()), 'Nilai Siswa');
+  assert.deepEqual(gradeRows[0], ['NISN', 'Nama', 'Kelas', 'Nilai', 'Catatan']);
+  assert.equal(gradeRows.find(r => r[0] === '0012345679')?.[3], 84);
+
+  const gradeWorkbookData = async (componentId, cells) => {
+    const data = new FormData();
+    data.set('component_id', String(componentId));
+    const buf = await writeExcelFile([['NISN', 'Nama', 'Kelas', 'Nilai', 'Catatan'], ...cells]).toBuffer();
+    data.set('workbook', new Blob([buf], { type: xlsxMime }), 'nilai.xlsx');
+    return data;
+  };
+  assert.equal(await admin.post('/admin/nilai/impor', await gradeWorkbookData(2, [
+    ['0012345679', 'Siswa yang diperbarui', 'XI-B', 92, 'Indikasi mencontek pada bagian B'],
+    ['0000009090', 'Siswa Gender', 'XI-C', '88,5', 'Bagus'],
+    ['0000008080', 'Siswa baru', 'XI-C', null, '']
+  ])), '/admin/nilai');
+  assert.match(await admin.page('/admin/nilai'), /2 nilai untuk UH 1 berhasil diimpor/);
+  const updatedStudentPage = await otherStudent.page('/siswa');
+  assert.match(updatedStudentPage, /<strong>89<small> \/ 100/);
+  assert.match(updatedStudentPage, /Indikasi mencontek pada bagian B/);
+
+  // Atomic validation: wrong class rejects whole grade import
+  assert.equal(await admin.post('/admin/nilai/impor', await gradeWorkbookData(practice[0].id, [
+    ['0012345679', 'Siswa yang diperbarui', 'XI-B', 95, ''],
+    ['0000009090', 'Siswa Gender', 'XI-C', 90, '']
+  ])), '/admin/nilai?impor=1');
+  assert.match(await admin.page('/admin/nilai?impor=1'), /berada di kelas XI-C, bukan XI-B/);
+  assert.match(await otherStudent.page('/siswa'), /<strong>89<small> \/ 100/);
+
+  // Note/link-only student submission without image (even when Drive is unavailable)
+  await admin.post('/admin/tugas', { title: 'Tugas Tautan', description: 'Kirim link jawaban', class_name: 'XI-B', published: 'on' });
+  const [linkTask] = await rows(db, "SELECT id FROM assignments WHERE title = 'Tugas Tautan'");
+  driveUnavailable = true;
+  const linkData = new FormData();
+  linkData.set('note', 'https://example.com/hasil-tugas');
+  assert.equal(await otherStudent.post(`/siswa/tugas/${linkTask.id}/kirim`, linkData), '/siswa');
+  const [linkSub] = await rows(db, 'SELECT id, drive_id, note FROM submissions WHERE assignment_id = ?', [linkTask.id]);
+  assert.equal(linkSub.drive_id, null);
+  assert.equal(linkSub.note, 'https://example.com/hasil-tugas');
+  const studentLinkView = await otherStudent.page('/siswa');
+  assert.match(studentLinkView, /Tanpa gambar/);
+  assert.match(studentLinkView, /href="https:\/\/example\.com\/hasil-tugas"/);
+  const adminLinkList = await admin.page('/admin/pengumpulan?kelas=XI-B');
+  assert.match(adminLinkList, /Catatan \/ tautan/);
+  assert.doesNotMatch(adminLinkList, /target="_blank"/);
+  const adminLinkDetail = await admin.page(`/admin/pengumpulan/${linkSub.id}`);
+  assert.match(adminLinkDetail, /Jawaban catatan \/ tautan/);
+  assert.match(adminLinkDetail, /href="https:\/\/example\.com\/hasil-tugas"/);
+  assert.doesNotMatch(adminLinkDetail, /target="_blank"/);
+  driveUnavailable = false;
+  await admin.post(`/admin/pengumpulan/${linkSub.id}/hapus`, {});
+
+  // Per-assignment submission_mode enforcement: image_required and note_only
+  await admin.post('/admin/tugas', {
+    title: 'Tugas Wajib Foto', description: 'Harus foto', class_name: 'XI-B',
+    submission_mode: 'image_required', published: 'on'
+  });
+  const [reqImgTask] = await rows(db, "SELECT id FROM assignments WHERE title = 'Tugas Wajib Foto'");
+  const noteOnlyAttempt = new FormData();
+  noteOnlyAttempt.set('note', 'Coba tanpa foto');
+  await otherStudent.post(`/siswa/tugas/${reqImgTask.id}/kirim`, noteOnlyAttempt);
+  assert.match(await otherStudent.page('/siswa'), /mewajibkan gambar/);
+  await otherStudent.post(`/siswa/tugas/${reqImgTask.id}/kirim`, formData());
+  assert.equal((await rows(db, 'SELECT COUNT(*) AS count FROM submissions WHERE assignment_id = ?', [reqImgTask.id]))[0].count, 1);
+
+  await admin.post('/admin/tugas', {
+    title: 'Tugas Teks Saja', description: 'Hanya catatan', class_name: 'XI-B',
+    submission_mode: 'note_only', published: 'on'
+  });
+  const [noteOnlyTask] = await rows(db, "SELECT id FROM assignments WHERE title = 'Tugas Teks Saja'");
+  const noteOnlyPage = await otherStudent.page('/siswa');
+  assert.match(noteOnlyPage, /Hanya catatan atau tautan \(tanpa gambar\)/);
+  assert.doesNotMatch(noteOnlyPage, new RegExp(`id="file-${noteOnlyTask.id}"`));
+  await otherStudent.post(`/siswa/tugas/${noteOnlyTask.id}/kirim`, formData());
+  assert.match(await otherStudent.page('/siswa'), /tanpa gambar/);
+  await otherStudent.post(`/siswa/tugas/${noteOnlyTask.id}/kirim`, { note: '   ' });
+  assert.match(await otherStudent.page('/siswa'), /Isi catatan atau tautan/);
+  driveUnavailable = true;
+  await otherStudent.post(`/siswa/tugas/${noteOnlyTask.id}/kirim`, { note: 'Jawaban teks murni' });
+  const [noteOnlySub] = await rows(db, 'SELECT id, drive_id, note FROM submissions WHERE assignment_id = ?', [noteOnlyTask.id]);
+  assert.equal(noteOnlySub.drive_id, null);
+  assert.equal(noteOnlySub.note, 'Jawaban teks murni');
+  driveUnavailable = false;
+
+  // Multi-image student submission, admin gallery, and cleanup
+  await admin.post('/admin/tugas', {
+    title: 'Tugas Multi Foto', description: 'Kirim beberapa halaman', class_name: 'XI-B',
+    submission_mode: 'image_required', published: 'on'
+  });
+  const [multiTask] = await rows(db, "SELECT id FROM assignments WHERE title = 'Tugas Multi Foto'");
+  const multiForm = new FormData();
+  multiForm.append('image', new Blob([png], { type: 'image/png' }), 'hal1.png');
+  multiForm.append('image', new Blob([png], { type: 'image/png' }), 'hal2.png');
+  multiForm.set('note', 'Dua halaman jawaban');
+  assert.equal(await otherStudent.post(`/siswa/tugas/${multiTask.id}/kirim`, multiForm), '/siswa');
+  const [multiSub] = await rows(db, 'SELECT id, drive_id FROM submissions WHERE assignment_id = ?', [multiTask.id]);
+  const multiImgs = await rows(db, 'SELECT id, drive_id, sort_order FROM submission_images WHERE submission_id = ? ORDER BY sort_order', [multiSub.id]);
+  assert.equal(multiImgs.length, 2);
+  assert.deepEqual(multiImgs.map(r => r.sort_order), [0, 1]);
+  assert.equal(multiImgs[0].drive_id, multiSub.drive_id);
+  assert.equal(files.has(multiImgs[0].drive_id), true);
+  assert.equal(files.has(multiImgs[1].drive_id), true);
+  assert.match(await otherStudent.page('/siswa'), /2 gambar/);
+  assert.match(await admin.page('/admin/pengumpulan?kelas=XI-B'), /2 gambar/);
+  const multiJson = await (await admin.request(`/admin/pengumpulan/${multiSub.id}/nilai`)).json();
+  assert.deepEqual(multiJson.images, [
+    `/admin/pengumpulan/${multiSub.id}/gambar`,
+    `/admin/pengumpulan/${multiSub.id}/gambar/${multiImgs[1].id}`
+  ]);
+  const multiDetail = await admin.page(`/admin/pengumpulan/${multiSub.id}`);
+  assert.match(multiDetail, /Gambar 1 dari 2/);
+  assert.match(multiDetail, /Gambar 2 dari 2/);
+  assert.match(multiDetail, new RegExp(`/admin/pengumpulan/${multiSub.id}/gambar/${multiImgs[1].id}`));
+  assert.equal((await otherStudent.request(`/admin/pengumpulan/${multiSub.id}/gambar/${multiImgs[1].id}`)).status, 303);
+  const secondImgRes = await admin.request(`/admin/pengumpulan/${multiSub.id}/gambar/${multiImgs[1].id}`);
+  assert.equal(secondImgRes.status, 200);
+  assert.deepEqual(Buffer.from(await secondImgRes.arrayBuffer()), png);
+  await admin.post(`/admin/pengumpulan/${multiSub.id}/hapus`, {});
+  for (let count = 0; count < 20 && (files.has(multiImgs[0].drive_id) || files.has(multiImgs[1].drive_id)); count++) await delay(10);
+  assert.equal(files.has(multiImgs[0].drive_id), false);
+  assert.equal(files.has(multiImgs[1].drive_id), false);
+
+  // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
+  assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');
+  assert.equal((await otherStudent.request('/siswa')).status, 200);
+  assert.equal((await admin.request('/')).headers.get('location'), '/admin');
+  assert.equal((await admin.request('/admin/siswa')).status, 200);
+
+  await otherStudent.post('/keluar', {});
+  assert.equal((await otherStudent.request('/siswa')).status, 303);
+
+  await student.post('/keluar', {});
+  assert.equal((await student.request('/siswa')).status, 303);
+  await admin.post('/keluar', {});
+  assert.equal((await admin.request('/admin')).status, 303);
+});

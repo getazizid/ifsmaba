@@ -1,0 +1,72 @@
+<%- include('partials/admin-start', { subtitle: 'Buat instruksi, pilih kelas, dan atur tenggat pengumpulan.' }) %>
+  <%- include('partials/modal-start', {
+    modalId: 'assignment-form', modalTitle: edit ? 'Ubah tugas' : 'Tambah tugas',
+    modalOpen: Boolean(edit || addOpen), closeHref: '/admin/tugas'
+  }) %>
+    <form method="post" action="/admin/tugas<%= edit ? '/' + edit.id : '' %>" class="stack">
+      <%- csrfField %>
+      <label>Judul<input name="title" value="<%= edit?.title || '' %>" maxlength="150" required></label>
+      <label>Instruksi<textarea name="description" rows="5" maxlength="8000" required><%= edit?.description || '' %></textarea></label>
+      <label>Kelas
+        <select name="class_name">
+          <option value="">Semua kelas</option>
+          <% if (edit?.class_name && !classes.some(item => item.class_name === edit.class_name)) { %>
+            <option value="<%= edit.class_name %>" selected><%= edit.class_name %></option>
+          <% } %>
+          <% for (const item of classes) { %>
+            <option value="<%= item.class_name %>" <%= (edit ? edit.class_name : selectedClass) === item.class_name ? 'selected' : '' %>><%= item.class_name %></option>
+          <% } %>
+        </select>
+      </label>
+      <label>Tenggat (WIB)<input type="datetime-local" name="due_at" value="<%= dateInput(edit?.due_at) %>"></label>
+      <% const currentMode = edit?.submission_mode || 'image_or_note'; %>
+      <fieldset class="mode-choices">
+        <legend>Opsi pengumpulan siswa</legend>
+        <% for (const [value, title, desc] of [
+          ['image_or_note', 'Gambar atau catatan / tautan', 'Gambar tidak wajib; siswa bisa kirim foto, teks/tautan, atau keduanya.'],
+          ['image_required', 'Wajib kirim gambar', 'Siswa wajib mengunggah foto jawaban; catatan bersifat opsional.'],
+          ['note_only', 'Hanya catatan / tautan', 'Unggah gambar dimatikan; siswa hanya mengirim teks atau tautan jawaban.']
+        ]) { %>
+          <label class="mode-option">
+            <input type="radio" name="submission_mode" value="<%= value %>" <%= currentMode === value ? 'checked' : '' %>>
+            <span>
+              <strong><%= title %></strong>
+              <small><%= desc %></small>
+            </span>
+          </label>
+        <% } %>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="published" <%= edit?.published ? 'checked' : '' %>> Terbitkan ke portal siswa</label>
+      <div class="actions modal-actions"><a class="button secondary" href="/admin/tugas" data-close-dialog>Batal</a>
+        <button class="button primary" type="submit">Simpan tugas</button></div>
+    </form>
+  </dialog>
+  <section class="panel">
+    <header class="section-heading">
+      <div>
+        <h2>Daftar tugas</h2>
+        <p class="muted">Kelola tugas yang diterbitkan atau masih berstatus draf.</p>
+      </div>
+      <a class="button primary" href="/admin/tugas?tambah=1" <% if (!edit) { %>data-open-dialog="assignment-form"<% } %>>Tambah tugas</a>
+    </header>
+    <% if (assignments.length) { %>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Tugas</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
+          <tbody>
+            <% for (const item of assignments) { %>
+              <tr><td><strong><%= item.title %></strong><small><%= item.class_name || 'Semua kelas' %> · <%= formatDate(item.due_at) %> · <%= formatSubmissionMode(item.submission_mode) %></small></td>
+                <td><span class="badge <%= item.published ? 'success' : 'gray' %>"><%= item.published ? 'Terbit' : 'Draf' %></span></td>
+                <td><a class="count-pill" href="/admin/pengumpulan?tugas=<%= item.id %>" aria-label="Lihat pengumpulan <%= item.title %>"><%= item.submission_count %></a></td>
+                <td><div class="actions row-actions">
+                  <a class="action-chip" href="/admin/tugas/<%= item.id %>">Ubah</a>
+                  <%- include('partials/delete-button', { deletePath: '/admin/tugas/' + item.id + '/hapus',
+                    deleteMessage: 'Hapus ' + item.title + '? Pengumpulan tugas ini ikut dihapus. Tautan tugas dari komponen nilai dilepas.' }) %>
+                </div></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %><p class="empty">Belum ada tugas. Buat tugas pertama untuk memulai.</p><% } %>
+  </section>
+<%- include('partials/admin-end') %>
