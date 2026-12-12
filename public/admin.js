@@ -14,8 +14,45 @@ for (const dialog of document.querySelectorAll('dialog[data-auto-open]')) {
 const adminDrawer = document.getElementById('admin-drawer');
 const adminMenuToggle = document.querySelector('[data-admin-menu-toggle]');
 const adminSidebar = document.querySelector('[data-admin-sidebar]');
+const mobileMenu = window.matchMedia('(max-width: 54rem)');
+
+if (adminSidebar && document.querySelector('[data-desktop-menu-toggle]')) {
+  const preference = 'ifsmaba:admin:sidebar-collapsed';
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem(preference) === 'true';
+  } catch {
+    // The toggle still works when storage is unavailable.
+  }
+
+  function syncDesktopMenu() {
+    const hidden = collapsed && !mobileMenu.matches;
+    document.body.classList.toggle('admin-sidebar-collapsed', hidden);
+    const toggle = document.querySelector('[data-desktop-menu-toggle]');
+    if (!toggle) return;
+    const label = hidden ? 'Tampilkan sidebar' : 'Sembunyikan sidebar';
+    toggle.setAttribute('aria-expanded', String(!hidden));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+  }
+
+  document.body.classList.add('has-desktop-menu');
+  syncDesktopMenu();
+  mobileMenu.addEventListener('change', syncDesktopMenu);
+  document.addEventListener('portal:updated', syncDesktopMenu);
+  document.addEventListener('click', event => {
+    if (mobileMenu.matches || !event.target.closest('[data-desktop-menu-toggle]')) return;
+    collapsed = !collapsed;
+    try {
+      localStorage.setItem(preference, String(collapsed));
+    } catch {
+      // Keep the current tab's preference for as long as it is open.
+    }
+    syncDesktopMenu();
+  });
+}
+
 if (adminDrawer?.showModal && adminMenuToggle && adminSidebar) {
-  const mobileMenu = window.matchMedia('(max-width: 54rem)');
   document.body.classList.add('has-admin-drawer');
 
   adminMenuToggle.addEventListener('click', () => {

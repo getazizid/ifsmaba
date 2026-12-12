@@ -1524,7 +1524,7 @@ body.auth-shell { background: var(--surface); }
 }
 
 /* Admin Shell & Sidebar */
-.admin-mobile-bar, .admin-drawer { display: none; }
+.admin-mobile-bar, .admin-drawer, .admin-desktop-toggle { display: none; }
 .admin-menu-open { overflow: hidden; }
 
 .admin {
@@ -1532,6 +1532,8 @@ body.auth-shell { background: var(--surface); }
   grid-template-columns: 15.75rem minmax(0, 1fr);
   min-height: 100vh;
 }
+.admin.admin-sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
+.admin-sidebar-collapsed > .sidebar { display: none; }
 .sidebar {
   position: sticky;
   top: 0;
@@ -1584,8 +1586,16 @@ body.auth-shell { background: var(--surface); }
   box-shadow: inset 3px 0 0 #5ca2ff;
 }
 .menu-icon { width: 1.15rem; height: 1.15rem; flex: none; opacity: .92; }
+.sidebar nav .menu-icon { color: var(--nav-icon-color, currentColor); opacity: 1; }
+.nav-tone-blue { --nav-icon-color: #89c2ff; }
+.nav-tone-amber { --nav-icon-color: #ffd181; }
+.nav-tone-mint { --nav-icon-color: #83e4b5; }
+.nav-tone-coral { --nav-icon-color: #ffab91; }
+.nav-tone-cyan { --nav-icon-color: #82e1f1; }
+.nav-tone-violet { --nav-icon-color: #c7b0ff; }
 .sidebar form { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--sidebar-border); }
 .sidebar form button { width: 100%; justify-content: flex-start; }
+.sidebar form .menu-icon { color: #f9a8ba; }
 
 .workspace {
   width: min(100%, 84rem);
@@ -1603,6 +1613,9 @@ body.auth-shell { background: var(--surface); }
   padding-bottom: 1.15rem;
   border-bottom: 1px solid var(--line);
 }
+.admin-heading-top { display: flex; align-items: center; gap: .65rem; margin-bottom: .5rem; }
+.admin-heading-top .eyebrow { margin-bottom: 0; }
+.has-desktop-menu .admin-desktop-toggle { display: inline-flex; }
 .scope-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1910,6 +1923,7 @@ dd { margin: .15rem 0 0; font-weight: 540; color: var(--ink); }
 
 @media (max-width: 54rem) {
   .admin { display: block; }
+  .has-desktop-menu .admin-desktop-toggle { display: none; }
   .has-admin-drawer > .sidebar { display: none; }
   .has-admin-drawer .admin-mobile-bar {
     display: flex;

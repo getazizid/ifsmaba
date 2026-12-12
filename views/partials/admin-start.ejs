@@ -6,23 +6,23 @@
   </button>
   <%- include('brand', { href: '/admin' }) %>
 </header>
-<aside class="sidebar" data-admin-sidebar>
+<aside class="sidebar" id="admin-sidebar" data-admin-sidebar>
   <%- include('brand', { href: '/admin' }) %>
   <div class="sidebar-menu">
     <p class="nav-label">Menu utama</p>
     <nav aria-label="Menu admin">
-      <% for (const [target, label, icon] of [
-        ['/admin', 'Dashboard', 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
-        ['/admin/tugas', 'Kelola tugas', 'M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9z M8 12h8 M8 16h8'],
-        ['/admin/siswa', 'Data siswa', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M22 21v-2a4 4 0 0 0-3-4 M17 3a4 4 0 0 1 0 8'],
-        ['/admin/pengumpulan', 'Pengumpulan', 'M3 12l3-7h12l3 7v7H3z M3 12h5l2 3h4l2-3h5'],
-        ['/admin/nilai', 'Nilai siswa', 'M4 3v17h17 M9 16v-3 M14 16V9 M19 16V5'],
-        ['/admin/nilai/komponen', 'Komponen nilai', 'M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5']
+      <% for (const [target, label, tone, icon] of [
+        ['/admin', 'Dashboard', 'blue', 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
+        ['/admin/tugas', 'Kelola tugas', 'amber', 'M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3 M9 3h6v4H9z M8 12h8 M8 16h8'],
+        ['/admin/siswa', 'Data siswa', 'mint', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M22 21v-2a4 4 0 0 0-3-4 M17 3a4 4 0 0 1 0 8'],
+        ['/admin/pengumpulan', 'Pengumpulan', 'coral', 'M3 12l3-7h12l3 7v7H3z M3 12h5l2 3h4l2-3h5'],
+        ['/admin/nilai', 'Nilai siswa', 'cyan', 'M4 3v17h17 M9 16v-3 M14 16V9 M19 16V5'],
+        ['/admin/nilai/komponen', 'Komponen nilai', 'violet', 'M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5']
       ]) {
         const selected = activePath === target || (target !== '/admin' && activePath.startsWith(target + '/') &&
           !(target === '/admin/nilai' && activePath.startsWith('/admin/nilai/komponen')));
       %>
-        <a href="<%= target %>"<% if (selected) { %> aria-current="page"<% } %>>
+        <a class="nav-tone-<%= tone %>" href="<%= target %>"<% if (selected) { %> aria-current="page"<% } %>>
           <%- include('menu-icon', { path: icon }) %><span><%= label %></span>
         </a>
       <% } %>
@@ -44,7 +44,14 @@
 <main id="konten" class="workspace" data-live-endpoint="/admin/updates" data-live-region="admin-content">
   <header class="page-heading">
     <div>
-      <p class="eyebrow">Panel admin</p>
+      <div class="admin-heading-top">
+        <button class="button secondary icon-button admin-desktop-toggle" id="admin-desktop-toggle" type="button"
+          data-desktop-menu-toggle aria-controls="admin-sidebar" aria-expanded="true"
+          aria-label="Sembunyikan sidebar" title="Sembunyikan sidebar">
+          <%- include('menu-icon', { path: 'M4 5h16v14H4z M9 5v14 M6.5 9h.01 M6.5 12h.01 M6.5 15h.01' }) %>
+        </button>
+        <p class="eyebrow">Panel admin</p>
+      </div>
       <h1><%= title %></h1>
       <p class="subtitle"><%= subtitle %></p>
     </div>

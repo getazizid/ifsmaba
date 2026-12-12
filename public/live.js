@@ -24,7 +24,8 @@
       const focused = node.contains(document.activeElement) ? document.activeElement : null;
       const filter = focused?.dataset.assignmentFilter;
       const link = focused?.closest('a[href]');
-      if ((focused && !filter && !link) || node.querySelector('details.upload[open], details.withdrawal[open], .is-loading') ||
+      const buttonId = focused?.matches('button[id]') ? focused.id : '';
+      if ((focused && !filter && !link && !buttonId) || node.querySelector('details.upload[open], details.withdrawal[open], .is-loading') ||
           Array.from(node.querySelectorAll('input[type="file"]')).some(input => input.files?.length)) continue;
 
       const replacement = document.importNode(region.next, true);
@@ -52,6 +53,8 @@
           .find(button => button.dataset.assignmentFilter === filter)?.focus({ preventScroll: true });
       } else if (link) {
         Array.from(replacement.querySelectorAll('a[href]')).find(anchor => anchor.href === link.href)?.focus({ preventScroll: true });
+      } else if (buttonId) {
+        document.getElementById(buttonId)?.focus({ preventScroll: true });
       }
     }
   }
