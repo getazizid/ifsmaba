@@ -639,12 +639,35 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(progress, /Belum lengkap/);
   assert.match(progress, new RegExp('name="tugas" value="' + published.insertId + '"'));
   assert.match(progress, /Tidak ada pengumpulan yang cocok/);
+  assert.match(await admin.page('/admin/pengumpulan?kelas=XI-Progres&status=belum'), /Pilih tugas untuk melihat siswa yang belum mengumpulkan/);
+  const missingPath = progressPath + '&status=belum';
+  const pendingList = await admin.page(missingPath + '&kelas=XI-Progres');
+  const pendingTable = pendingList.match(/<div class="table-wrap"[^>]+aria-label="Siswa belum mengumpulkan"[\s\S]*?<\/table>/)?.[0];
+  assert.ok(pendingTable);
+  assert.match(pendingTable, /0000080102/);
+  assert.doesNotMatch(pendingTable, /0000080101|0000080103|0000080104/);
+  assert.match(pendingList, /name="status" value="belum"/);
+  assert.match(await admin.page(missingPath + '&kelas=XI-Progres&q=0000080101'), /Tidak ada siswa yang cocok/);
   assert.match(await admin.page(progressPath + '&kelas=XI-Pembanding'), /Belum ada target pengumpulan untuk filter ini/);
   assert.match(await admin.page('/admin/pengumpulan?kelas=XI-Progres&tugas=' + draft.insertId), /Tugas masih draf/);
   await addProgressAnswer(progressStudents[1]);
   const complete = await admin.page(progressPath + '&kelas=');
   assert.match(complete, /<progress class="submission-progress-bar" max="2" value="2"/);
   assert.match(complete, /Semua terkumpul/);
+  assert.match(await admin.page(missingPath + '&kelas='), /Semua siswa yang mendapat tugas ini sudah mengumpulkan/);
+
+  for (let i = 1; i <= 31; i++) {
+    const suffix = String(i).padStart(2, '0');
+    await rows(db, "INSERT INTO students (nisn, name, class_name, active) VALUES (?, ?, 'XI-Progres', 1)",
+      ['00000802' + suffix, 'Belum ' + suffix]);
+  }
+  const missingFirst = await admin.page(missingPath + '&kelas=XI-Progres&q=Belum');
+  assert.match(missingFirst, /status=belum&amp;page=2/);
+  const missingNext = await admin.page(missingPath + '&kelas=XI-Progres&q=Belum&page=2');
+  const missingNextTable = missingNext.match(/<div class="table-wrap"[^>]+aria-label="Siswa belum mengumpulkan"[\s\S]*?<\/table>/)?.[0];
+  assert.ok(missingNextTable);
+  assert.match(missingNextTable, /0000080231/);
+  assert.doesNotMatch(missingNextTable, /0000080201/);
 
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');

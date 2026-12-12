@@ -140,6 +140,11 @@ const submissionsSelect = `SELECT s.id, s.note, s.drive_id, s.image_type, s.subm
   a.title, a.id AS assignment_id FROM submissions s
   JOIN students st ON st.id = s.student_id JOIN assignments a ON a.id = s.assignment_id`;
 
+const submissionTargets = `FROM students st
+  JOIN assignments a ON a.published = 1 AND (a.class_name IS NULL OR a.class_name = st.class_name)
+  LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = st.id
+  WHERE st.active = 1 AND (? = '' OR st.class_name = ?) AND (? IS NULL OR a.id = ?)`;
+
 async function submissionImages(db, submission) {
   const items = await rows(db, `SELECT id, drive_id, image_type FROM submission_images
     WHERE submission_id = ? ORDER BY sort_order, id`, [submission.id]);
@@ -449,22 +454,29 @@ export function adminRoutes(db, drive, cleanup) {
   router.get('/pengumpulan', async (req, res) => {
     const scope = req.selectedClass;
     const assignment = idValue(req.query.tugas);
+    const missingOnly = req.query.status === 'belum';
     const q = filter(req);
     const page = pageNumber(req);
-    const [submissions, assignments, students, progressByClass] = await Promise.all([
-      rows(db, `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND (? = '' OR st.class_name = ?)
+    const offset = (page - 1) * 30;
+    const targetParams = [scope, scope, assignment, assignment];
+    const submissionList = missingOnly ? [] : rows(db,
+      `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND (? = '' OR st.class_name = ?)
         AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, a.title))
-        ORDER BY s.id DESC LIMIT 31 OFFSET ?`, [assignment, assignment, scope, scope, q, q, q, q, (page - 1) * 30]),
+        ORDER BY s.id DESC LIMIT 31 OFFSET ?`, [assignment, assignment, scope, scope, q, q, q, q, offset]);
+    const missingList = missingOnly && assignment ? rows(db,
+      `SELECT st.id, st.nisn, st.name, st.class_name ${submissionTargets}
+        AND s.id IS NULL AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn))
+        ORDER BY st.class_name, st.name, st.nisn LIMIT 31 OFFSET ?`, [...targetParams, q, q, q, offset]) : [];
+    const [submissions, missingStudents, assignments, students, progressByClass] = await Promise.all([
+      submissionList,
+      missingList,
       rows(db, `SELECT a.id, a.title, a.published, a.class_name FROM assignments a
         WHERE ? = '' OR a.class_name IS NULL OR a.class_name = ? OR a.id = ?
         OR EXISTS (SELECT 1 FROM submissions s JOIN students st ON st.id = s.student_id
           WHERE s.assignment_id = a.id AND st.class_name = ?) ORDER BY a.id DESC`, [scope, scope, assignment, scope]),
-      rows(db, "SELECT id, nisn, name FROM students WHERE ? = '' OR class_name = ? ORDER BY name, nisn", [scope, scope]),
-      rows(db, `SELECT st.class_name, COUNT(*) AS target, COUNT(s.id) AS collected
-        FROM students st JOIN assignments a ON a.published = 1 AND (a.class_name IS NULL OR a.class_name = st.class_name)
-        LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = st.id
-        WHERE st.active = 1 AND (? = '' OR st.class_name = ?) AND (? IS NULL OR a.id = ?)
-        GROUP BY st.class_name ORDER BY st.class_name`, [scope, scope, assignment, assignment])
+      missingOnly ? [] : rows(db, "SELECT id, nisn, name FROM students WHERE ? = '' OR class_name = ? ORDER BY name, nisn", [scope, scope]),
+      rows(db, `SELECT st.class_name, COUNT(*) AS target, COUNT(s.id) AS collected ${submissionTargets}
+        GROUP BY st.class_name ORDER BY st.class_name`, targetParams)
     ]);
     const progress = progressByClass.reduce((summary, item) => ({
       target: summary.target + Number(item.target),
@@ -472,7 +484,8 @@ export function adminRoutes(db, drive, cleanup) {
     }), { target: 0, collected: 0 });
     res.render('admin-submissions', {
       title: 'Pengumpulan', submissions: submissions.slice(0, 30), assignments, students, assignment, q, page,
-      nextPage: submissions.length > 30, progress, progressByClass,
+      missingOnly, missingStudents: missingStudents.slice(0, 30),
+      nextPage: (missingOnly ? missingStudents : submissions).length > 30, progress, progressByClass,
       selectedTask: assignments.find(task => task.id === assignment)
     });
   });

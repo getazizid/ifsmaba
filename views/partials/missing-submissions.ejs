@@ -1,0 +1,25 @@
+<% if (missingStudents.length) { %>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Siswa belum mengumpulkan">
+    <table>
+      <thead><tr><th scope="col">Siswa / NISN</th><th scope="col">Kelas</th></tr></thead>
+      <tbody>
+        <% for (const student of missingStudents) { %>
+          <tr>
+            <%- include('student-identity', { student }) %>
+            <td><%= student.class_name %></td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+<% } else if (!assignment) { %>
+  <p class="empty">Pilih tugas untuk melihat siswa yang belum mengumpulkan.</p>
+<% } else if (progress.target && progress.collected === progress.target) { %>
+  <p class="empty">Semua siswa yang mendapat tugas ini sudah mengumpulkan.</p>
+<% } else if (q && progress.target) { %>
+  <p class="empty">Tidak ada siswa yang cocok dengan pencarian.</p>
+<% } else if (progress.target) { %>
+  <p class="empty">Tidak ada siswa pada halaman ini.</p>
+<% } else { %>
+  <p class="empty">Tidak ada siswa yang perlu mengumpulkan untuk filter ini.</p>
+<% } %>

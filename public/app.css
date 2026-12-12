@@ -1832,6 +1832,9 @@ progress {
 progress::-webkit-progress-bar { background: var(--gray-bg); border-radius: 999px; }
 progress::-webkit-progress-value { background: linear-gradient(90deg, var(--primary) 0%, #3783f6 100%); border-radius: 999px; }
 
+.submission-list-tabs { gap: .45rem; margin-bottom: .8rem; }
+.submission-list-tabs .button { min-height: 2.75rem; padding-inline: .75rem; }
+
 .submission-progress {
   display: grid;
   gap: .7rem;
