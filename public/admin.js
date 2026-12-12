@@ -111,7 +111,7 @@ document.addEventListener('click', async event => {
     const list = await response.text();
     try {
       await navigator.clipboard.writeText(list);
-      status.textContent = 'Disalin. Tempel di WhatsApp.';
+      status.textContent = 'Disalin.';
     } catch {
       status.textContent = '';
       const text = dialog.querySelector('textarea');

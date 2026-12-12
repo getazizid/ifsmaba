@@ -1845,9 +1845,12 @@ progress::-webkit-progress-value { background: linear-gradient(90deg, var(--prim
 .submission-filter > .submission-search { flex-basis: 12rem; }
 .submission-filter select { min-width: 0; text-overflow: ellipsis; }
 
-@media (max-width: 30rem) {
+@media (max-width: 34rem) {
   .submission-toolbar, .submission-list-tabs { gap: .3rem; }
   .submission-toolbar .button { padding-inline: .48rem; font-size: .8rem; }
+}
+
+@media (max-width: 30rem) {
   .submission-filter {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1858,8 +1861,13 @@ progress::-webkit-progress-value { background: linear-gradient(90deg, var(--prim
   .submissions-panel .pager .button { padding-inline: .32rem; font-size: inherit; }
 }
 
-@media (max-width: 24rem) {
+@media (max-width: 28rem) {
   .submission-tab-detail { display: none; }
+}
+
+@media (max-width: 24rem) {
+  .submission-toolbar, .submission-list-tabs { gap: .25rem; }
+  .submission-toolbar .button { padding-inline: .26rem; }
 }
 
 .submission-progress {

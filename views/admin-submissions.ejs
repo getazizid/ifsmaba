@@ -32,12 +32,12 @@
       <a class="button secondary" href="/admin/pengumpulan?tambah=1" data-open-dialog="submission-form" aria-label="Tambah pengumpulan">Tambah</a>
     <% } else if (canCopy) { %>
       <% const copyFilters = new URLSearchParams({ kelas: selectedClass, tugas: String(assignment), status: 'belum', format: 'wa' }); %>
-      <button class="button secondary" type="button" id="copy-missing-wa" aria-label="Salin daftar WA" data-copy-missing="<%= base %>?<%= copyFilters %>">Salin WA</button>
+      <button class="button secondary" type="button" id="copy-missing-wa" data-copy-missing="<%= base %>?<%= copyFilters %>">Salin yang belum</button>
     <% } %>
   </div>
   <% if (canCopy) { %>
     <span class="muted submission-copy-status" role="status" id="copy-missing-status"></span>
-    <%- include('partials/modal-start', { modalId: 'copy-missing-dialog', modalTitle: 'Salin daftar WA', modalOpen: false, closeHref: base + '?' + missingFilters }) %>
+    <%- include('partials/modal-start', { modalId: 'copy-missing-dialog', modalTitle: 'Salin yang belum', modalOpen: false, closeHref: base + '?' + missingFilters }) %>
       <label>Pilih dan salin teks berikut
         <textarea rows="8" readonly></textarea>
       </label>

@@ -676,7 +676,7 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.ok(missingNextTable);
   assert.match(missingNextTable, /0000080231/);
   assert.doesNotMatch(missingNextTable, /0000080201/);
-  assert.match(missingNext, /Salin daftar WA/);
+  assert.match(missingNext, /data-copy-missing="[^"]+">Salin yang belum<\/button>/);
   const copyPath = missingPath + '&format=wa';
   const copyResponse = await admin.request(copyPath + '&kelas=XI-Progres&q=Belum+31&page=2', undefined, 'text/plain', true);
   assert.equal(copyResponse.status, 200);
