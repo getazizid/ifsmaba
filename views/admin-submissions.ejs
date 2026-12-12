@@ -1,6 +1,6 @@
 <%- include('partials/admin-start', {
   subtitle: 'Periksa jawaban siswa dan buka formulir penilaiannya.',
-  classQuery: { tugas: assignment, q, status: missingOnly ? 'belum' : '' }
+  showClassFilter: false
 }) %>
 <% const base = '/admin/pengumpulan';
    const filters = new URLSearchParams({ kelas: selectedClass });
@@ -11,29 +11,50 @@
    const resetFilters = new URLSearchParams({ kelas: selectedClass });
    if (missingOnly) resetFilters.set('status', 'belum');
    const formAssignments = assignments.filter(item => !selectedClass || !item.class_name || item.class_name === selectedClass);
-   const canAdd = !missingOnly && students.length > 0 && formAssignments.length > 0; %>
+   const canAdd = !missingOnly && students.length > 0 && formAssignments.length > 0;
+   const canCopy = missingOnly && assignment && progress.target > progress.collected; %>
 <% if (canAdd) { %>
   <%- include('partials/submission-form', { assignments: formAssignments, edit: null, modalOpen: addOpen, closeHref: '/admin/pengumpulan' }) %>
 <% } %>
-<section class="panel">
+<section class="panel submissions-panel">
   <header class="section-heading">
     <div>
       <h2><%= missingOnly ? 'Siswa belum mengumpulkan' : 'Daftar pengumpulan' %></h2>
       <p class="muted"><%= missingOnly ? 'Pilih tugas untuk melihat daftar siswa.' : 'Pilih ikon mata untuk memeriksa jawaban dan mengisi nilai.' %></p>
     </div>
-    <% if (canAdd) { %>
-      <a class="button primary" href="/admin/pengumpulan?tambah=1" data-open-dialog="submission-form">Tambah pengumpulan</a>
-    <% } %>
   </header>
-  <nav class="actions submission-list-tabs" aria-label="Status pengumpulan">
-    <a class="button <%= missingOnly ? 'secondary' : 'primary' %>" href="<%= base %>?<%= filters %>" <% if (!missingOnly) { %>aria-current="page"<% } %>>Terkumpul</a>
-    <a class="button <%= missingOnly ? 'primary' : 'secondary' %>" href="<%= base %>?<%= missingFilters %>" <% if (missingOnly) { %>aria-current="page"<% } %>>Belum mengumpulkan</a>
-  </nav>
-  <form method="get" action="/admin/pengumpulan" class="filter" role="search">
-    <input type="hidden" name="kelas" value="<%= selectedClass %>">
+  <div class="submission-toolbar">
+    <nav class="submission-list-tabs" aria-label="Status pengumpulan">
+      <a class="button <%= missingOnly ? 'secondary' : 'primary' %>" href="<%= base %>?<%= filters %>" <% if (!missingOnly) { %>aria-current="page"<% } %>>Terkumpul</a>
+      <a class="button <%= missingOnly ? 'primary' : 'secondary' %>" href="<%= base %>?<%= missingFilters %>" aria-label="Belum mengumpulkan" <% if (missingOnly) { %>aria-current="page"<% } %>><span>Belum<span class="submission-tab-detail"> mengumpulkan</span></span></a>
+    </nav>
+    <% if (canAdd) { %>
+      <a class="button secondary" href="/admin/pengumpulan?tambah=1" data-open-dialog="submission-form" aria-label="Tambah pengumpulan">Tambah</a>
+    <% } else if (canCopy) { %>
+      <% const copyFilters = new URLSearchParams({ kelas: selectedClass, tugas: String(assignment), status: 'belum', format: 'wa' }); %>
+      <button class="button secondary" type="button" id="copy-missing-wa" aria-label="Salin daftar WA" data-copy-missing="<%= base %>?<%= copyFilters %>">Salin WA</button>
+    <% } %>
+  </div>
+  <% if (canCopy) { %>
+    <span class="muted submission-copy-status" role="status" id="copy-missing-status"></span>
+    <%- include('partials/modal-start', { modalId: 'copy-missing-dialog', modalTitle: 'Salin daftar WA', modalOpen: false, closeHref: base + '?' + missingFilters }) %>
+      <label>Pilih dan salin teks berikut
+        <textarea rows="8" readonly></textarea>
+      </label>
+    </dialog>
+  <% } %>
+  <form method="get" action="/admin/pengumpulan" class="filter submission-filter" role="search">
     <% if (missingOnly) { %><input type="hidden" name="status" value="belum"><% } %>
-    <label><%= missingOnly ? 'Cari siswa' : 'Cari pengumpulan' %>
+    <label class="submission-search"><%= missingOnly ? 'Cari siswa' : 'Cari pengumpulan' %>
       <input type="search" name="q" value="<%= q %>" placeholder="<%= missingOnly ? 'Nama atau NISN' : 'Nama, NISN, atau tugas' %>" maxlength="100">
+    </label>
+    <label>Filter kelas
+      <select name="kelas">
+        <option value="">Semua kelas</option>
+        <% for (const item of classOptions) { %>
+          <option value="<%= item.class_name %>" <%= item.class_name === selectedClass ? 'selected' : '' %>><%= item.class_name %></option>
+        <% } %>
+      </select>
     </label>
     <label>Filter tugas
       <select name="tugas">
@@ -46,23 +67,13 @@
         <% } %>
       </select>
     </label>
-    <button class="button secondary" type="submit">Terapkan</button>
-    <% if (assignment || q) { %><a class="button secondary" href="<%= base %>?<%= resetFilters %>">Reset</a><% } %>
+    <div class="submission-filter-actions">
+      <button class="button secondary" type="submit">Terapkan</button>
+      <% if (assignment || q) { %><a class="button secondary" href="<%= base %>?<%= resetFilters %>">Reset</a><% } %>
+    </div>
   </form>
   <%- include('partials/submission-progress') %>
   <% if (missingOnly) { %>
-    <% if (assignment && progress.target > progress.collected) { %>
-      <% const copyFilters = new URLSearchParams({ kelas: selectedClass, tugas: String(assignment), status: 'belum', format: 'wa' }); %>
-      <div class="actions">
-        <button class="button secondary" type="button" id="copy-missing-wa" data-copy-missing="<%= base %>?<%= copyFilters %>">Salin daftar WA</button>
-        <span class="muted" role="status" id="copy-missing-status"></span>
-      </div>
-      <%- include('partials/modal-start', { modalId: 'copy-missing-dialog', modalTitle: 'Salin daftar WA', modalOpen: false, closeHref: base + '?' + missingFilters }) %>
-        <label>Pilih dan salin teks berikut
-          <textarea rows="8" readonly></textarea>
-        </label>
-      </dialog>
-    <% } %>
     <%- include('partials/missing-submissions') %>
   <% } else { %>
     <%- include('partials/submissions', { manage: true, emptyMessage: q ? 'Tidak ada pengumpulan yang cocok.' : 'Belum ada pengumpulan pada halaman ini.' }) %>

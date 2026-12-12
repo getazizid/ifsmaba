@@ -55,7 +55,7 @@
       <h1><%= title %></h1>
       <p class="subtitle"><%= subtitle %></p>
     </div>
-    <% if (classMenu && classOptions.length) { %>
+    <% if (classMenu && classOptions.length && (typeof showClassFilter === 'undefined' || showClassFilter)) { %>
       <form action="<%= classMenu %>" method="get" class="scope-bar">
         <% if (typeof classQuery !== 'undefined') { %>
           <% for (const [key, value] of Object.entries(classQuery)) { %>
