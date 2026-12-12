@@ -94,6 +94,40 @@ if (adminDrawer?.showModal && adminMenuToggle && adminSidebar) {
   }, { passive: true });
 }
 
+document.addEventListener('click', async event => {
+  const trigger = event.target.closest('[data-copy-missing]');
+  if (!trigger) return;
+  const status = document.getElementById('copy-missing-status');
+  const dialog = document.getElementById('copy-missing-dialog');
+  trigger.disabled = true;
+  trigger.classList.add('is-loading');
+  status.textContent = 'Mengambil daftar…';
+  try {
+    const response = await fetch(trigger.dataset.copyMissing, {
+      headers: { 'X-Portal-Live': '1' },
+      redirect: 'error'
+    });
+    if (!response.ok) throw new Error('Gagal mengambil daftar');
+    const list = await response.text();
+    try {
+      await navigator.clipboard.writeText(list);
+      status.textContent = 'Disalin. Tempel di WhatsApp.';
+    } catch {
+      status.textContent = '';
+      const text = dialog.querySelector('textarea');
+      text.value = list;
+      show(dialog, trigger);
+      text.focus();
+      text.select();
+    }
+  } catch {
+    status.textContent = 'Daftar gagal dimuat. Coba lagi.';
+  } finally {
+    trigger.disabled = false;
+    trigger.classList.remove('is-loading');
+  }
+});
+
 document.addEventListener('click', event => {
   const trigger = event.target.closest('[data-open-dialog], [data-close-dialog], [data-delete-action], [data-password-modal]');
   if (!trigger) return;

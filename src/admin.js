@@ -455,10 +455,27 @@ export function adminRoutes(db, drive, cleanup) {
     const scope = req.selectedClass;
     const assignment = idValue(req.query.tugas);
     const missingOnly = req.query.status === 'belum';
+    const targetParams = [scope, scope, assignment, assignment];
+    if (missingOnly && req.query.format === 'wa') {
+      res.type('text');
+      if (!assignment) return res.status(400).send('Pilih tugas terlebih dahulu.');
+      const pending = await rows(db,
+        `SELECT st.name, st.class_name, a.title ${submissionTargets}
+          AND s.id IS NULL ORDER BY st.class_name, st.name, st.nisn`, targetParams);
+      if (!pending.length) return res.send('Tidak ada siswa yang belum mengumpulkan untuk filter ini.');
+
+      const singleLine = value => value.replace(/\s+/g, ' ').trim();
+      const groups = Map.groupBy(pending, student => student.class_name);
+      const list = [...groups].map(([className, students]) => [
+        `Kelas ${singleLine(className)}`,
+        ...students.map((student, index) => `${index + 1}. ${singleLine(student.name)}`)
+      ].join('\n'));
+      return res.send(['Siswa belum mengumpulkan', `Tugas: ${singleLine(pending[0].title)}`, '', list.join('\n\n')].join('\n'));
+    }
+
     const q = filter(req);
     const page = pageNumber(req);
     const offset = (page - 1) * 30;
-    const targetParams = [scope, scope, assignment, assignment];
     const submissionList = missingOnly ? [] : rows(db,
       `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND (? = '' OR st.class_name = ?)
         AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, a.title))

@@ -51,6 +51,18 @@
   </form>
   <%- include('partials/submission-progress') %>
   <% if (missingOnly) { %>
+    <% if (assignment && progress.target > progress.collected) { %>
+      <% const copyFilters = new URLSearchParams({ kelas: selectedClass, tugas: String(assignment), status: 'belum', format: 'wa' }); %>
+      <div class="actions">
+        <button class="button secondary" type="button" id="copy-missing-wa" data-copy-missing="<%= base %>?<%= copyFilters %>">Salin daftar WA</button>
+        <span class="muted" role="status" id="copy-missing-status"></span>
+      </div>
+      <%- include('partials/modal-start', { modalId: 'copy-missing-dialog', modalTitle: 'Salin daftar WA', modalOpen: false, closeHref: base + '?' + missingFilters }) %>
+        <label>Pilih dan salin teks berikut
+          <textarea rows="8" readonly></textarea>
+        </label>
+      </dialog>
+    <% } %>
     <%- include('partials/missing-submissions') %>
   <% } else { %>
     <%- include('partials/submissions', { manage: true, emptyMessage: q ? 'Tidak ada pengumpulan yang cocok.' : 'Belum ada pengumpulan pada halaman ini.' }) %>

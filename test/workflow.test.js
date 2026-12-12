@@ -668,6 +668,17 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.ok(missingNextTable);
   assert.match(missingNextTable, /0000080231/);
   assert.doesNotMatch(missingNextTable, /0000080201/);
+  assert.match(missingNext, /Salin daftar WA/);
+  const copyPath = missingPath + '&format=wa';
+  const copyResponse = await admin.request(copyPath + '&kelas=XI-Progres&q=Belum+31&page=2', undefined, 'text/plain', true);
+  assert.equal(copyResponse.status, 200);
+  assert.match(copyResponse.headers.get('content-type'), /^text\/plain/);
+  const copyText = await copyResponse.text();
+  assert.match(copyText, /Tugas: .+\n\nKelas XI-Progres\n1\. Belum 01\n/);
+  assert.match(copyText, /\n31\. Belum 31$/);
+  assert.doesNotMatch(copyText, /00000802/);
+  const noPending = await admin.request(copyPath + '&kelas=XI-Pembanding');
+  assert.match(await noPending.text(), /Tidak ada siswa yang belum mengumpulkan/);
 
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');
