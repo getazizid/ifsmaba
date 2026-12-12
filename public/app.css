@@ -1645,6 +1645,7 @@ body.auth-shell { background: var(--surface); }
   font-weight: 600;
 }
 .scope-bar .button { min-height: 2.35rem; padding: .38rem .82rem; font-size: .86rem; }
+.page-heading > .scope-bar[action="/admin/pengumpulan"] { margin-inline-start: auto; }
 
 /* Admin Dashboard Stats & Quick Actions */
 .stats {
@@ -1852,7 +1853,7 @@ progress::-webkit-progress-value { background: linear-gradient(90deg, var(--prim
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .55rem;
   }
-  .submission-filter > .submission-search, .submission-filter-actions { grid-column: 1 / -1; }
+  .submission-filter-actions { grid-column: 1 / -1; }
   .submissions-panel .pager { gap: .3rem; font-size: .8rem; }
   .submissions-panel .pager .button { padding-inline: .32rem; font-size: inherit; }
 }
@@ -2139,6 +2140,12 @@ dd { margin: .15rem 0 0; font-weight: 540; color: var(--ink); }
   .scope-bar { width: 100%; }
   .scope-bar label { flex: 1 1 9rem; min-width: 0; }
   .scope-bar select { min-width: 0; }
+  .page-heading > .scope-bar[action="/admin/pengumpulan"] {
+    width: auto;
+    max-width: 100%;
+    flex-wrap: nowrap;
+  }
+  .page-heading > .scope-bar[action="/admin/pengumpulan"] .button { white-space: nowrap; }
 
   .grade-breakdown .table-wrap { border: 0; background: transparent; }
   .student-grade-table { display: block; }

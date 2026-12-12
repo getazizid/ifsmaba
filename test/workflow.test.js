@@ -639,8 +639,13 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(progress, /Belum lengkap/);
   const progressFilter = progress.match(/<form[^>]+class="filter submission-filter"[\s\S]*?<\/form>/)?.[0];
   assert.ok(progressFilter);
-  assert.match(progressFilter, /name="kelas"[\s\S]*?<option value="XI-Progres" selected>/);
+  assert.match(progressFilter, /name="kelas" value="XI-Progres"/);
   assert.match(progressFilter, new RegExp('name="tugas"[\\s\\S]*?<option value="' + published.insertId + '" selected>'));
+  const classFilter = progress.match(/<form action="\/admin\/pengumpulan" method="get" class="scope-bar">[\s\S]*?<\/form>/)?.[0];
+  assert.ok(classFilter);
+  assert.match(classFilter, /name="kelas"[\s\S]*?<option value="XI-Progres" selected>/);
+  assert.match(classFilter, new RegExp('name="tugas" value="' + published.insertId + '"'));
+  assert.match(classFilter, /name="q" value="tidak-cocok"/);
   assert.match(progress, /Tidak ada pengumpulan yang cocok/);
   assert.match(await admin.page('/admin/pengumpulan?kelas=XI-Progres&status=belum'), /Pilih tugas untuk melihat siswa yang belum mengumpulkan/);
   const missingPath = progressPath + '&status=belum';

@@ -1,6 +1,6 @@
 <%- include('partials/admin-start', {
   subtitle: 'Periksa jawaban siswa dan buka formulir penilaiannya.',
-  showClassFilter: false
+  classQuery: { tugas: assignment, q, status: missingOnly ? 'belum' : '' }
 }) %>
 <% const base = '/admin/pengumpulan';
    const filters = new URLSearchParams({ kelas: selectedClass });
@@ -44,17 +44,10 @@
     </dialog>
   <% } %>
   <form method="get" action="/admin/pengumpulan" class="filter submission-filter" role="search">
+    <input type="hidden" name="kelas" value="<%= selectedClass %>">
     <% if (missingOnly) { %><input type="hidden" name="status" value="belum"><% } %>
     <label class="submission-search"><%= missingOnly ? 'Cari siswa' : 'Cari pengumpulan' %>
       <input type="search" name="q" value="<%= q %>" placeholder="<%= missingOnly ? 'Nama atau NISN' : 'Nama, NISN, atau tugas' %>" maxlength="100">
-    </label>
-    <label>Filter kelas
-      <select name="kelas">
-        <option value="">Semua kelas</option>
-        <% for (const item of classOptions) { %>
-          <option value="<%= item.class_name %>" <%= item.class_name === selectedClass ? 'selected' : '' %>><%= item.class_name %></option>
-        <% } %>
-      </select>
     </label>
     <label>Filter tugas
       <select name="tugas">
