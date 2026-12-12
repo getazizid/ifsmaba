@@ -1,4 +1,4 @@
-<%- include('partials/admin-start', { subtitle: 'Buat instruksi, pilih kelas, dan atur tenggat pengumpulan.' }) %>
+<%- include('partials/admin-start', { subtitle: 'Buat instruksi, pilih kelas, dan atur tenggat pengumpulan.', classQuery: { q } }) %>
   <%- include('partials/modal-start', {
     modalId: 'assignment-form', modalTitle: edit ? 'Ubah tugas' : 'Tambah tugas',
     modalOpen: Boolean(edit || addOpen), closeHref: '/admin/tugas'

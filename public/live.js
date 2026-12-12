@@ -15,9 +15,13 @@
   let timer;
   let fetching = false;
   let queued = false;
+  let filterVersion = 0;
+  let filterQueue = Promise.resolve();
+  let pendingFilter = null;
+  let filterUpdate = false;
 
   function applyUpdates() {
-    if (document.hidden || document.querySelector('dialog[open]')) return;
+    if (pendingFilter || document.hidden || document.querySelector('dialog[open]')) return;
     for (const region of regions.values()) {
       if (!region.next) continue;
       const { node } = region;
@@ -25,7 +29,8 @@
       const filter = focused?.dataset.assignmentFilter;
       const link = focused?.closest('a[href]');
       const buttonId = focused?.matches('button[id]') ? focused.id : '';
-      if ((focused && !filter && !link && !buttonId) || node.querySelector('details.upload[open], details.withdrawal[open], .is-loading') ||
+      const filterField = filterUpdate && focused?.form?.matches('[data-live-filter]') ? focused.name : '';
+      if ((focused && !filter && !link && !buttonId && !filterField) || node.querySelector('details.upload[open], details.withdrawal[open], .is-loading') ||
           Array.from(node.querySelectorAll('input[type="file"]')).some(input => input.files?.length)) continue;
 
       const replacement = document.importNode(region.next, true);
@@ -42,7 +47,7 @@
       const newGradeDetails = replacement.querySelector('.grade-breakdown');
       if (gradeDetails && newGradeDetails) newGradeDetails.open = gradeDetails.open;
       const flash = node.querySelector(':scope > [data-portal-flash]');
-      if (flash) replacement.firstElementChild?.after(flash);
+      if (flash && !replacement.querySelector(':scope > [data-portal-flash]')) replacement.firstElementChild?.after(flash);
       const scroll = Array.from(node.querySelectorAll('.table-wrap'), table => table.scrollLeft);
       node.replaceWith(replacement);
       region.node = replacement;
@@ -55,17 +60,93 @@
         Array.from(replacement.querySelectorAll('a[href]')).find(anchor => anchor.href === link.href)?.focus({ preventScroll: true });
       } else if (buttonId) {
         document.getElementById(buttonId)?.focus({ preventScroll: true });
+      } else if (filterField) {
+        Array.from(replacement.querySelectorAll('[data-live-filter] [name]'))
+          .find(field => field.name === filterField && field.type !== 'hidden')?.focus({ preventScroll: true });
       }
     }
+    if ([...regions.values()].every(region => !region.next)) filterUpdate = false;
   }
 
+  async function readRegions(response) {
+    const updated = new DOMParser().parseFromString(await response.text(), 'text/html');
+    return [...updated.querySelectorAll(selector)].filter(next => regions.has(next.dataset.liveRegion));
+  }
+
+  function queueUpdates(updates) {
+    for (const next of updates) {
+      const region = regions.get(next.dataset.liveRegion);
+      region.next = markupOf(next) === region.markup && !filterUpdate ? null : next;
+    }
+    applyUpdates();
+  }
+
+  function changeFilters(url, push) {
+    const version = ++filterVersion;
+    const previous = new URL(location.href);
+    const appliedClass = document.querySelector('[data-auto-filter][name="kelas"] option[selected]');
+    if (!previous.searchParams.has('kelas') && appliedClass) previous.searchParams.set('kelas', appliedClass.value);
+    pendingFilter = url;
+    filterQueue = filterQueue.then(async () => {
+      if (version !== filterVersion) return;
+      try {
+        const response = await fetch(url, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+        const updates = response.ok ? await readRegions(response) : [];
+        if (version !== filterVersion) return;
+        if (!updates.length) throw new Error('Filter page unavailable');
+        if (push && url.href !== location.href) {
+          history.replaceState(history.state, '', previous);
+          history.pushState(null, '', url);
+        }
+        pendingFilter = null;
+        filterUpdate = true;
+        queueUpdates(updates);
+      } catch {
+        if (version !== filterVersion) return;
+        pendingFilter = null;
+        if (url.href === location.href) location.reload();
+        else location.assign(url);
+      }
+    });
+  }
+
+  document.addEventListener('change', event => {
+    const select = event.target;
+    if (select.matches('select[data-auto-filter]')) select.form?.requestSubmit();
+  });
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!form.matches('[data-live-filter]')) return;
+    const url = new URL(form.action);
+    if (url.origin !== location.origin || url.pathname !== location.pathname) return;
+    event.preventDefault();
+    const params = new URLSearchParams(new FormData(form));
+    if (pendingFilter?.pathname === url.pathname && params.has('kelas')) {
+      if (form.classList.contains('scope-bar')) {
+        url.search = pendingFilter.search;
+        url.searchParams.set('kelas', params.get('kelas'));
+        url.searchParams.delete('page');
+      } else {
+        params.set('kelas', pendingFilter.searchParams.get('kelas') ?? params.get('kelas'));
+        url.search = params.toString();
+      }
+    } else {
+      url.search = params.toString();
+    }
+    changeFilters(url, true);
+  });
+  window.addEventListener('popstate', () => {
+    if (filterVersion) changeFilters(new URL(location.href), false);
+  });
+
   async function refresh() {
-    if (document.hidden) return;
+    if (document.hidden || pendingFilter) return;
     if (fetching) {
       queued = true;
       return;
     }
     fetching = true;
+    const version = filterVersion;
     const controller = new AbortController();
     const abort = setTimeout(() => controller.abort(), 10_000);
     try {
@@ -76,12 +157,8 @@
         signal: controller.signal
       });
       if (!response.ok) return;
-      const updated = new DOMParser().parseFromString(await response.text(), 'text/html');
-      for (const next of updated.querySelectorAll(selector)) {
-        const region = regions.get(next.dataset.liveRegion);
-        if (region) region.next = markupOf(next) === region.markup ? null : next;
-      }
-      applyUpdates();
+      const updates = await readRegions(response);
+      if (version === filterVersion && !pendingFilter) queueUpdates(updates);
     } catch {
       // The next notification or periodic check retries the refresh.
     } finally {

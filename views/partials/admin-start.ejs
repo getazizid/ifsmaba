@@ -56,21 +56,21 @@
       <p class="subtitle"><%= subtitle %></p>
     </div>
     <% if (classMenu && classOptions.length) { %>
-      <form action="<%= classMenu %>" method="get" class="scope-bar">
+      <form action="<%= classMenu %>" method="get" class="scope-bar" data-live-filter>
         <% if (typeof classQuery !== 'undefined') { %>
           <% for (const [key, value] of Object.entries(classQuery)) { %>
             <% if (value) { %><input type="hidden" name="<%= key %>" value="<%= value %>"><% } %>
           <% } %>
         <% } %>
         <label>Filter kelas
-          <select name="kelas">
+          <select name="kelas" data-auto-filter>
             <option value="" <%= selectedClass ? '' : 'selected' %>>Semua kelas</option>
             <% for (const item of classOptions) { %>
               <option value="<%= item.class_name %>" <%= item.class_name === selectedClass ? 'selected' : '' %>><%= item.class_name %></option>
             <% } %>
           </select>
         </label>
-        <button class="button secondary" type="submit">Tampilkan kelas</button>
+        <noscript><button class="button secondary" type="submit">Tampilkan kelas</button></noscript>
       </form>
     <% } %>
   </header>

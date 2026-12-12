@@ -43,14 +43,14 @@
       </label>
     </dialog>
   <% } %>
-  <form method="get" action="/admin/pengumpulan" class="filter submission-filter" role="search">
+  <form method="get" action="/admin/pengumpulan" class="filter submission-filter" role="search" data-live-filter>
     <input type="hidden" name="kelas" value="<%= selectedClass %>">
     <% if (missingOnly) { %><input type="hidden" name="status" value="belum"><% } %>
     <label class="submission-search"><%= missingOnly ? 'Cari siswa' : 'Cari pengumpulan' %>
       <input type="search" name="q" value="<%= q %>" placeholder="<%= missingOnly ? 'Nama atau NISN' : 'Nama, NISN, atau tugas' %>" maxlength="100">
     </label>
     <label>Filter tugas
-      <select name="tugas">
+      <select name="tugas" data-auto-filter>
         <option value=""><%= missingOnly ? 'Pilih tugas' : 'Semua tugas' %></option>
         <% if (assignment && !selectedTask) { %>
           <option value="<%= assignment %>" selected>Tugas tidak ditemukan</option>
@@ -61,7 +61,7 @@
       </select>
     </label>
     <div class="submission-filter-actions">
-      <button class="button secondary" type="submit">Terapkan</button>
+      <button class="button secondary" id="submission-search-button" type="submit">Cari</button>
       <% if (assignment || q) { %><a class="button secondary" href="<%= base %>?<%= resetFilters %>">Reset</a><% } %>
     </div>
   </form>

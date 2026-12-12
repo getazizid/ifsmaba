@@ -1,4 +1,4 @@
-<%- include('partials/admin-start', { subtitle: 'Atur NISN, nama, jenis kelamin, kelas, dan kata sandi akses portal siswa. Kata sandi awal adalah NISN.' }) %>
+<%- include('partials/admin-start', { subtitle: 'Atur NISN, nama, jenis kelamin, kelas, dan kata sandi akses portal siswa. Kata sandi awal adalah NISN.', classQuery: { q } }) %>
   <%- include('partials/modal-start', {
     modalId: 'student-form', modalTitle: edit ? 'Ubah data siswa' : 'Tambah siswa',
     modalOpen: Boolean(edit || addOpen), closeHref: '/admin/siswa'

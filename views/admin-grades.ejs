@@ -1,4 +1,4 @@
-<%- include('partials/admin-start', { subtitle: 'Nilai berbobot dihitung dari nilai setiap komponen dikalikan bobotnya.' }) %>
+<%- include('partials/admin-start', { subtitle: 'Nilai berbobot dihitung dari nilai setiap komponen dikalikan bobotnya.', classQuery: { q } }) %>
 <%- include('partials/modal-start', {
   modalId: 'grade-import', modalTitle: 'Impor nilai dari Excel',
   modalOpen: importOpen, closeHref: '/admin/nilai'

@@ -641,7 +641,7 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.ok(progressFilter);
   assert.match(progressFilter, /name="kelas" value="XI-Progres"/);
   assert.match(progressFilter, new RegExp('name="tugas"[\\s\\S]*?<option value="' + published.insertId + '" selected>'));
-  const classFilter = progress.match(/<form action="\/admin\/pengumpulan" method="get" class="scope-bar">[\s\S]*?<\/form>/)?.[0];
+  const classFilter = progress.match(/<form action="\/admin\/pengumpulan" method="get" class="scope-bar" data-live-filter>[\s\S]*?<\/form>/)?.[0];
   assert.ok(classFilter);
   assert.match(classFilter, /name="kelas"[\s\S]*?<option value="XI-Progres" selected>/);
   assert.match(classFilter, new RegExp('name="tugas" value="' + published.insertId + '"'));

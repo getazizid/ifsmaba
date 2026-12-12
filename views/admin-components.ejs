@@ -1,4 +1,4 @@
-<%- include('partials/admin-start', { subtitle: 'Atur komponen untuk semua kelas atau satu kelas. Total bobot maksimal 100% per kelas.' }) %>
+<%- include('partials/admin-start', { subtitle: 'Atur komponen untuk semua kelas atau satu kelas. Total bobot maksimal 100% per kelas.', classQuery: { q } }) %>
   <%- include('partials/modal-start', {
     modalId: 'component-form', modalTitle: edit ? 'Ubah komponen' : 'Tambah komponen',
     modalOpen: Boolean(edit || addOpen), closeHref: '/admin/nilai/komponen'
