@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { csrf, failForm, findId, flash, loginLimit, requireRole, signIn } from './app.js';
 import { rows, transaction } from './db.js';
 import { dateInput, formatDate, formatNumber, genderValue, gradeSummary, hashPassword, hundredths, idValue, mark, nisnValue, parseDate,
@@ -97,6 +97,121 @@ function chooseClasses(body, allowMultiple = true) {
     throw new UserError(!allowMultiple ? 'Pilih satu kelas.' : 'Pilih Semua kelas atau centang kelas yang diinginkan.');
   }
   return classNames;
+}
+
+const assignmentGroupKey = `CASE WHEN a.class_name IS NULL THEN CAST(a.id AS CHAR)
+  ELSE SHA2(JSON_ARRAY(a.title, a.description, a.due_at, a.submission_mode, a.published), 256) END`;
+
+async function assignmentEditTargets(db, id, group, lock = false) {
+  const columns = `SELECT a.*, ${assignmentGroupKey} AS group_key FROM assignments a`;
+  const locking = lock ? ' FOR UPDATE' : '';
+  const [task] = await rows(db, `${columns} WHERE a.id = ?${locking}`, [id]);
+  if (!task) return [];
+  if (!group || task.class_name === null) return [task];
+  return rows(db, `${columns} WHERE a.class_name IS NOT NULL AND ${assignmentGroupKey} = ? ORDER BY a.id${locking}`, [task.group_key]);
+}
+
+function assignmentEditVersion(targets) {
+  const records = targets.map(({ id, title, description, class_name, due_at, submission_mode, published }) =>
+    [id, title, description, class_name, due_at, submission_mode, published]);
+  return createHash('sha256').update(JSON.stringify(records)).digest('hex');
+}
+
+async function assignmentClasses(db, body, current = []) {
+  const classes = chooseClasses(body);
+  const checklist = body.class_checklist === '1';
+  if (classes[0] === '' && current.some(task => task.class_name === null)) return [null];
+  if (!checklist && classes.length === 1) {
+    return [classes[0] || current[0]?.class_name || null];
+  }
+
+  const known = new Set((await rows(db, 'SELECT DISTINCT class_name FROM students')).map(item => item.class_name));
+  const retained = new Set(current.map(task => task.class_name));
+  if (classes[0] === '') {
+    if (!known.size) throw new UserError('Tambahkan data siswa sebelum memilih semua kelas saat ini.');
+    return [...new Set([...known, ...retained])];
+  }
+  for (const className of classes) {
+    if (!known.has(className) && !retained.has(className)) throw new UserError(`Kelas ${className} tidak ditemukan di data siswa.`);
+  }
+  return classes;
+}
+
+function insertAssignments(db, values, classes) {
+  const placeholders = classes.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+  return rows(db, `INSERT INTO assignments (title, description, due_at, submission_mode, published, class_name)
+    VALUES ${placeholders}`, classes.flatMap(className => [...values, className]));
+}
+
+async function splitGlobalAssignment(db, task, values, classes) {
+  const submissions = await rows(db, `SELECT st.class_name FROM submissions s JOIN students st ON st.id = s.student_id
+    WHERE s.assignment_id = ? FOR UPDATE`, [task.id]);
+  const components = await rows(db, 'SELECT class_name FROM grade_components WHERE assignment_id = ?', [task.id]);
+  for (const { class_name } of [...submissions, ...components]) {
+    if (!class_name) throw new UserError('Komponen nilai umum masih terhubung. Lepas tautannya sebelum mengubah kelas tugas.');
+    if (!classes.includes(class_name)) {
+      throw new UserError(`Tetap pilih kelas ${class_name} karena sudah memiliki jawaban atau komponen nilai terkait.`);
+    }
+  }
+  const [first, ...otherClasses] = classes;
+  for (const className of otherClasses) {
+    const { insertId } = await insertAssignments(db, values, [className]);
+    await rows(db, `UPDATE submissions s JOIN students st ON st.id = s.student_id SET s.assignment_id = ?
+      WHERE s.assignment_id = ? AND st.class_name = ?`, [insertId, task.id, className]);
+    await rows(db, 'UPDATE grade_components SET assignment_id = ? WHERE assignment_id = ? AND class_name = ?',
+      [insertId, task.id, className]);
+  }
+  await rows(db, `UPDATE assignments SET title = ?, description = ?, due_at = ?, submission_mode = ?, published = ?, class_name = ?
+    WHERE id = ?`, [...values, first, task.id]);
+}
+
+async function saveAssignmentEdit(db, req) {
+  const values = assignmentValues(req.body);
+  return transaction(db, async conn => {
+    await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
+    const targets = await assignmentEditTargets(conn, req.recordId, req.query.grup === '1', true);
+    if (!targets.length) throw new UserError('Tugas tidak ditemukan.');
+    if (req.body.edit_version && req.body.edit_version !== assignmentEditVersion(targets)) {
+      throw new UserError('Tugas sudah berubah. Periksa lagi pilihan kelas sebelum menyimpan.');
+    }
+    const classes = await assignmentClasses(conn, req.body, targets);
+    const [task] = targets;
+    if (task.class_name === null && classes[0] !== null) {
+      await splitGlobalAssignment(conn, task, values, classes);
+      return 'Tugas diperbarui.';
+    }
+
+    const selected = new Set(classes);
+    const existing = new Set(targets.map(item => item.class_name));
+    const added = classes.filter(className => !existing.has(className));
+    if (task.class_name !== null && req.query.grup !== '1' && added.length) {
+      const siblings = await assignmentEditTargets(conn, task.id, true, true);
+      if (siblings.some(item => added.includes(item.class_name))) {
+        throw new UserError('Kelas yang dipilih sudah punya tugas ini. Gunakan Ubah semua kelas dari tabel Kelola tugas.');
+      }
+    }
+    const removed = targets.filter(item => !selected.has(item.class_name));
+    if (removed.length) {
+      const ids = removed.map(item => item.id);
+      const placeholders = ids.map(() => '?').join(', ');
+      const [protectedTask] = await rows(conn, `SELECT a.class_name FROM assignments a WHERE a.id IN (${placeholders})
+        AND (EXISTS (SELECT 1 FROM submissions s WHERE s.assignment_id = a.id)
+          OR EXISTS (SELECT 1 FROM grade_components c WHERE c.assignment_id = a.id)) LIMIT 1`, ids);
+      if (protectedTask) {
+        throw new UserError(`Tetap pilih kelas ${protectedTask.class_name} karena sudah memiliki jawaban atau komponen nilai terkait.`);
+      }
+      await rows(conn, `DELETE FROM assignments WHERE id IN (${placeholders})`, ids);
+    }
+
+    const kept = targets.filter(item => selected.has(item.class_name)).map(item => item.id);
+    if (kept.length) {
+      const placeholders = kept.map(() => '?').join(', ');
+      await rows(conn, `UPDATE assignments SET title = ?, description = ?, due_at = ?, submission_mode = ?, published = ?
+        WHERE id IN (${placeholders})`, [...values, ...kept]);
+    }
+    if (added.length) await insertAssignments(conn, values, added);
+    return 'Tugas diperbarui.';
+  });
 }
 
 function importClassScope(values) {
@@ -233,7 +348,7 @@ async function saveSubmission(db, drive, req, id) {
   try {
     await conn.beginTransaction();
     const [knownStudent] = await rows(conn, 'SELECT id FROM students WHERE id = ?', [student]);
-    const [knownAssignment] = await rows(conn, 'SELECT id FROM assignments WHERE id = ?', [assignment]);
+    const [knownAssignment] = await rows(conn, 'SELECT id FROM assignments WHERE id = ? LOCK IN SHARE MODE', [assignment]);
     if (!knownStudent || !knownAssignment) throw new UserError('Siswa atau tugas tidak ditemukan.');
     if (id) {
       const [current] = await rows(conn, 'SELECT drive_id FROM submissions WHERE id = ? FOR UPDATE', [id]);
@@ -450,15 +565,14 @@ export function adminRoutes(db, drive, cleanup) {
   }));
   router.post('/siswa/:id/hapus', findId, csrf, form('/admin/siswa', remove('student')));
 
-  const assignmentGroupKey = `CASE WHEN a.class_name IS NULL THEN CAST(a.id AS CHAR)
-    ELSE SHA2(JSON_ARRAY(a.title, a.description, a.due_at, a.submission_mode, a.published), 256) END`;
   const classOrder = new Intl.Collator('id', { numeric: true });
 
   async function showAssignments(req, res) {
     const scope = req.selectedClass;
     const q = filter(req);
     const page = pageNumber(req);
-    const [members, [edit]] = await Promise.all([
+    const groupEdit = req.query.grup === '1';
+    const [members, editTargets] = await Promise.all([
       rows(db, `SELECT grouped.group_key, a.id, a.title, a.class_name, a.due_at, a.submission_mode, a.published,
         (SELECT COUNT(*) FROM submissions s JOIN students st ON st.id = s.student_id
           WHERE s.assignment_id = a.id AND (a.class_name IS NOT NULL OR ? = '' OR st.class_name = ?)) AS submission_count
@@ -472,8 +586,9 @@ export function adminRoutes(db, drive, cleanup) {
         ) grouped ON grouped.group_key = ${assignmentGroupKey}
         ORDER BY grouped.newest_id DESC, a.class_name, a.id DESC`,
       [scope, scope, scope, scope, q, q, q, pageOffset(page)]),
-      req.recordId ? rows(db, 'SELECT * FROM assignments WHERE id = ?', [req.recordId]) : []
+      req.recordId ? assignmentEditTargets(db, req.recordId, groupEdit) : []
     ]);
+    const edit = editTargets.find(task => task.id === req.recordId);
     if (req.recordId && !edit) return missing(res);
     const groups = [...Map.groupBy(members, item => item.group_key).values()];
     const { items, nextPage } = pageResult(groups, page);
@@ -487,7 +602,9 @@ export function adminRoutes(db, drive, cleanup) {
     }));
     res.render('admin-assignments', {
       title: 'Kelola tugas', edit, assignments, q, page, nextPage, dateInput,
-      openGroup: idValue(req.query.kelola)
+      openGroup: idValue(req.query.kelola), groupEdit,
+      editClasses: [...new Set(editTargets.map(task => task.class_name).filter(Boolean))],
+      editVersion: edit ? assignmentEditVersion(editTargets) : ''
     });
   }
 
@@ -495,30 +612,12 @@ export function adminRoutes(db, drive, cleanup) {
   router.get('/tugas/:id', findId, showAssignments);
   router.post('/tugas', csrf, form('/admin/tugas', async req => {
     const values = assignmentValues(req.body);
-    let classNames = chooseClasses(req.body);
-    if (req.body.class_checklist === '1' || classNames.length > 1) {
-      const known = new Set((await rows(db, 'SELECT DISTINCT class_name FROM students')).map(item => item.class_name));
-      if (req.body.class_checklist === '1' && classNames[0] === '') {
-        classNames = [...known];
-        if (!classNames.length) throw new UserError('Tambahkan data siswa sebelum memilih semua kelas saat ini.');
-      }
-      for (const className of classNames) {
-        if (className && !known.has(className)) throw new UserError(`Kelas ${className} tidak ditemukan di data siswa.`);
-      }
-    }
-    const placeholders = classNames.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
-    await rows(db, `INSERT INTO assignments (title, description, due_at, submission_mode, published, class_name)
-      VALUES ${placeholders}`, classNames.flatMap(className => [...values, className || null]));
+    const classNames = await assignmentClasses(db, req.body);
+    await insertAssignments(db, values, classNames);
     return classNames.length > 1 ? `Tugas ditambahkan untuk ${classNames.length} kelas.` : 'Tugas ditambahkan.';
   }, '/admin/tugas?tambah=1'));
-  router.post('/tugas/:id', findId, csrf, form('/admin/tugas', async req => {
-    const [className] = chooseClasses(req.body, false);
-    const result = await rows(db, `UPDATE assignments SET title = ?, description = ?, due_at = ?,
-      submission_mode = ?, published = ?, class_name = ? WHERE id = ?`,
-    [...assignmentValues(req.body), className || null, req.recordId]);
-    if (!result.affectedRows) throw new UserError('Tugas tidak ditemukan.');
-    return 'Tugas diperbarui.';
-  }, req => `/admin/tugas/${req.recordId}`));
+  router.post('/tugas/:id', findId, csrf, form('/admin/tugas', req => saveAssignmentEdit(db, req),
+    req => `/admin/tugas/${req.recordId}${req.query.grup === '1' ? '?grup=1' : ''}`));
   router.post('/tugas/:id/hapus', findId, csrf, form('/admin/tugas', remove('assignment')));
 
   router.get('/pengumpulan', async (req, res) => {

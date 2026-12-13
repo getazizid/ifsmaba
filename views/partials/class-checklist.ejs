@@ -1,15 +1,16 @@
 <input type="hidden" name="class_checklist" value="1">
+<% const classSelection = new Set(typeof checkedClasses === 'undefined' ? [selectedClass].filter(Boolean) : checkedClasses); %>
 <fieldset class="mode-choices class-checklist" data-class-checklist>
   <legend><%= legend %></legend>
   <label class="check">
-    <input type="checkbox" name="class_name" value="" <%= !selectedClass && (typeof checkAllByDefault === 'undefined' || checkAllByDefault) ? 'checked' : '' %>>
+    <input type="checkbox" name="class_name" value="" <%= !classSelection.size && (typeof checkAllByDefault === 'undefined' || checkAllByDefault) ? 'checked' : '' %>>
     <span><%= typeof allLabel === 'undefined' ? 'Semua kelas' : allLabel %></span>
   </label>
   <% if (classOptions.length) { %>
     <div class="class-checklist-options">
       <% for (const item of classOptions) { %>
         <label class="check">
-          <input type="checkbox" name="class_name" value="<%= item.class_name %>" <%= selectedClass === item.class_name ? 'checked' : '' %>>
+          <input type="checkbox" name="class_name" value="<%= item.class_name %>" <%= classSelection.has(item.class_name) ? 'checked' : '' %>>
           <span><%= item.class_name %></span>
         </label>
       <% } %>

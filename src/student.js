@@ -172,7 +172,7 @@ export function studentRoutes(db, drive, cleanup) {
           INNER JOIN students s ON s.id = ?
           WHERE a.id = ? AND s.active = 1 AND a.published = 1
             AND (a.class_name IS NULL OR a.class_name = s.class_name)
-            AND (a.due_at IS NULL OR a.due_at > UTC_TIMESTAMP())`, [req.session.user.id, req.recordId]);
+            AND (a.due_at IS NULL OR a.due_at > UTC_TIMESTAMP()) LOCK IN SHARE MODE`, [req.session.user.id, req.recordId]);
         if (!assignment) throw new UserError('Tugas ini tidak tersedia atau sudah melewati tenggat.');
         if (assignment.submission_mode === 'image_required') {
           if (!allValid) throw new UserError('Tugas ini mewajibkan gambar jawaban JPG, PNG, atau WebP maksimal 5 MB.');

@@ -8,22 +8,21 @@
     modalId: 'assignment-form', modalTitle: edit ? 'Ubah tugas' : 'Tambah tugas',
     modalOpen: Boolean(edit || addOpen), closeHref: '/admin/tugas'
   }) %>
-    <form method="post" action="/admin/tugas<%= edit ? '/' + edit.id : '' %>" class="stack">
+    <form method="post" action="/admin/tugas<%= edit ? '/' + edit.id + (groupEdit ? '?grup=1' : '') : '' %>" class="stack">
       <%- csrfField %>
+      <% if (edit) { %><input type="hidden" name="edit_version" value="<%= editVersion %>"><% } %>
       <label>Judul<input name="title" value="<%= edit?.title || '' %>" maxlength="150" required></label>
       <label>Instruksi<textarea name="description" rows="5" maxlength="8000" required><%= edit?.description || '' %></textarea></label>
       <% if (edit) { %>
-        <label>Kelas
-          <select name="class_name">
-            <option value="">Semua kelas, termasuk kelas baru</option>
-            <% if (edit.class_name && !classOptions.some(item => item.class_name === edit.class_name)) { %>
-              <option value="<%= edit.class_name %>" selected><%= edit.class_name %></option>
-            <% } %>
-            <% for (const item of classOptions) { %>
-              <option value="<%= item.class_name %>" <%= edit.class_name === item.class_name ? 'selected' : '' %>><%= item.class_name %></option>
-            <% } %>
-          </select>
-        </label>
+        <% const available = new Set([...classOptions.map(item => item.class_name), ...editClasses]); %>
+        <%- include('partials/class-checklist', {
+          legend: 'Kelas tujuan',
+          classOptions: [...available].map(class_name => ({ class_name })),
+          checkedClasses: editClasses,
+          allLabel: edit.class_name === null ? 'Semua kelas, termasuk kelas baru' : 'Semua kelas saat ini',
+          checkAllByDefault: edit.class_name === null
+        }) %>
+        <p class="muted hint">Kelas dengan jawaban atau komponen nilai terkait tetap dipertahankan.</p>
       <% } else { %>
         <%- include('partials/class-checklist', { legend: 'Kelas tujuan', allLabel: 'Semua kelas saat ini', checkAllByDefault: false }) %>
       <% } %>
@@ -92,9 +91,14 @@
                   aria-label="Lihat pengumpulan <%= item.title %>, <%= item.submission_count %> masuk"><%= item.submission_count %></a></td>
                 <td>
                   <% if (grouped) { %>
-                    <a class="action-chip table-action" href="<%= groupHref %>" data-open-dialog="<%= groupDialog %>" aria-label="Kelola per kelas" title="Kelola per kelas">
-                      <%- include('partials/action-icon', { icon: 'view' }) %>
-                    </a>
+                    <div class="actions row-actions">
+                      <a class="action-chip table-action" href="/admin/tugas/<%= item.id %>?grup=1" aria-label="Ubah semua kelas tujuan" title="Ubah semua kelas tujuan">
+                        <%- include('partials/action-icon', { icon: 'edit' }) %>
+                      </a>
+                      <a class="action-chip table-action" href="<%= groupHref %>" data-open-dialog="<%= groupDialog %>" aria-label="Kelola per kelas" title="Kelola per kelas">
+                        <%- include('partials/action-icon', { icon: 'view' }) %>
+                      </a>
+                    </div>
                   <% } else { %>
                     <%- include('partials/assignment-actions', { assignment: item }) %>
                   <% } %>

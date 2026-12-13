@@ -756,6 +756,49 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
     assert.ok(groupedTasks.includes(`data-delete-action="/admin/tugas/${task.id}/hapus"`));
   }
   assert.match(await otherStudent.page('/siswa'), /Tugas tiga kelas/);
+  const groupEditPath = `/admin/tugas/${classTasks[0].id}?grup=1`;
+  assert.ok(groupedTasks.includes(`href="${groupEditPath}"`));
+  const groupEditor = await admin.page(groupEditPath);
+  const revision = groupEditor.match(/name="edit_version" value="([a-f0-9]{64})"/)?.[1];
+  assert.ok(revision);
+  for (const { class_name } of classTasks) assert.match(groupEditor, new RegExp(`name="class_name" value="${class_name}" checked`));
+  const editTaskData = (title, classes, version = '') => {
+    const params = new URLSearchParams({ title, description: 'Instruksi baru', published: 'on', class_checklist: '1', edit_version: version });
+    classes.forEach(className => params.append('class_name', className));
+    return params;
+  };
+  assert.equal(await admin.post(groupEditPath, editTaskData('Tugas tiga kelas', ['XI-C', 'XI-Progres'], revision)), groupEditPath);
+  assert.match(await admin.page(groupEditPath), /Tetap pilih kelas XI-B karena sudah memiliki jawaban/);
+  assert.equal(await admin.post(groupEditPath, editTaskData('Tugas tiga kelas diubah', ['XI-B', 'XI-Pembanding', 'XI-Progres'], revision)),
+    '/admin/tugas');
+  const editedGroup = await rows(db, "SELECT id, class_name FROM assignments WHERE title = 'Tugas tiga kelas diubah' ORDER BY class_name");
+  assert.deepEqual(editedGroup.map(item => item.class_name), ['XI-B', 'XI-Pembanding', 'XI-Progres']);
+  assert.equal(editedGroup[0].id, classTasks[0].id);
+  assert.equal(editedGroup[2].id, classTasks[2].id);
+  assert.equal((await rows(db, 'SELECT id FROM assignments WHERE id = ?', [classTasks[1].id])).length, 0);
+  assert.equal(await admin.post(groupEditPath, editTaskData('Ubah dari tab lama', ['XI-B', 'XI-Progres'], revision)), groupEditPath);
+  assert.match(await admin.page(groupEditPath), /Tugas sudah berubah/);
+
+  const split = await rows(db, "INSERT INTO assignments (title, description, published) VALUES ('Proyek global', 'Isi asli', 1)");
+  const splitPath = '/admin/tugas/' + split.insertId;
+  const splitAnswer = await rows(db, "INSERT INTO submissions (assignment_id, student_id, note, submitted_at) VALUES (?, ?, 'Jawaban asli', UTC_TIMESTAMP())",
+    [split.insertId, progressStudents[0]]);
+  const splitComponent = await rows(db, "INSERT INTO grade_components (name, class_name, weight, assignment_id) VALUES ('Nilai proyek', 'XI-Progres', 1, ?)",
+    [split.insertId]);
+  const globalEditor = await admin.page(splitPath);
+  assert.match(globalEditor, /name="class_name" value="" checked/);
+  const globalVersion = globalEditor.match(/name="edit_version" value="([a-f0-9]{64})"/)?.[1];
+  assert.ok(globalVersion);
+  assert.equal(await admin.post(splitPath, editTaskData('Proyek global', ['XI-B'], globalVersion)), splitPath);
+  assert.match(await admin.page(splitPath), /Tetap pilih kelas XI-Progres/);
+  assert.equal(await admin.post(splitPath, editTaskData('Proyek kelas terpilih', ['XI-B', 'XI-Progres'], globalVersion)), '/admin/tugas');
+  const splitTasks = await rows(db, "SELECT id, class_name FROM assignments WHERE title = 'Proyek kelas terpilih' ORDER BY class_name");
+  assert.deepEqual(splitTasks.map(item => item.class_name), ['XI-B', 'XI-Progres']);
+  assert.equal(splitTasks[0].id, split.insertId);
+  assert.equal((await rows(db, 'SELECT assignment_id FROM submissions WHERE id = ?', [splitAnswer.insertId]))[0].assignment_id, splitTasks[1].id);
+  assert.equal((await rows(db, 'SELECT assignment_id FROM grade_components WHERE id = ?', [splitComponent.insertId]))[0].assignment_id, splitTasks[1].id);
+  assert.doesNotMatch(await admin.page('/admin/tugas?kelas=XI-Pembanding&q=Proyek+kelas+terpilih'), /<strong>Proyek kelas terpilih<\/strong>/);
+
   batchTask.set('title', 'Tugas batch invalid');
   batchTask.append('class_name', 'Kelas invalid');
   assert.equal(await admin.post('/admin/tugas', batchTask), '/admin/tugas?tambah=1');
