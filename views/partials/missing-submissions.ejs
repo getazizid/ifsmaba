@@ -1,7 +1,7 @@
 <% if (missingStudents.length) { %>
   <div class="table-wrap" tabindex="0" role="region" aria-label="Siswa belum mengumpulkan">
     <table>
-      <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Siswa / NISN</th><th scope="col">Kelas</th></tr></thead>
+      <%- include('table-head', { headers: [['nama', 'Siswa / NISN'], ['kelas', 'Kelas']] }) %>
       <tbody>
         <% for (const [index, student] of missingStudents.entries()) { %>
           <tr>

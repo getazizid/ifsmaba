@@ -16,11 +16,11 @@
     <button class="button secondary" id="trash-search" type="submit">Cari</button>
     <% if (q || kind) { %><a class="button secondary" href="/admin/sampah">Reset</a><% } %>
   </form>
-  <%- include('partials/table-options') %>
+  <%- include('partials/table-options', { empty: !items.length }) %>
   <% if (items.length) { %>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel Sampah">
       <table>
-        <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Data</th><th scope="col">Jenis</th><th scope="col">Dihapus</th><th scope="col">Aksi</th></tr></thead>
+        <%- include('partials/table-head', { headers: [['data', 'Data'], ['jenis', 'Jenis'], ['tanggal', 'Dihapus'], ['', 'Aksi']] }) %>
         <tbody>
           <% for (const [index, item] of items.entries()) { %>
             <tr>

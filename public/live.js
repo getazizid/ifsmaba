@@ -28,9 +28,11 @@
       const focused = node.contains(document.activeElement) ? document.activeElement : null;
       const filter = focused?.dataset.assignmentFilter;
       const link = focused?.closest('a[href]');
+      const tableSort = link?.dataset.tableSort;
+      const tableTrigger = focused?.matches('[data-open-table-options]');
       const buttonId = focused?.matches('button[id]') ? focused.id : '';
       const filterField = filterUpdate && focused?.form?.matches('[data-live-filter]') ? focused.name : '';
-      if ((focused && !filter && !link && !buttonId && !filterField) || node.querySelector('details.upload[open], details.withdrawal[open], .is-loading') ||
+      if ((focused && !filter && !link && !buttonId && !filterField && !tableTrigger) || node.querySelector('details.upload[open], details.withdrawal[open], .is-loading') ||
           Array.from(node.querySelectorAll('input[type="file"]')).some(input => input.files?.length)) continue;
 
       const replacement = document.importNode(region.next, true);
@@ -46,9 +48,6 @@
       const gradeDetails = node.querySelector('.grade-breakdown');
       const newGradeDetails = replacement.querySelector('.grade-breakdown');
       if (gradeDetails && newGradeDetails) newGradeDetails.open = gradeDetails.open;
-      const tableTools = node.querySelector('[data-table-options]');
-      const newTableTools = replacement.querySelector('[data-table-options]');
-      if (tableTools && newTableTools) newTableTools.open = tableTools.open;
       const flash = node.querySelector(':scope > [data-portal-flash]');
       if (flash && !replacement.querySelector(':scope > [data-portal-flash]')) replacement.firstElementChild?.after(flash);
       const scroll = Array.from(node.querySelectorAll('.table-wrap'), table => table.scrollLeft);
@@ -59,6 +58,12 @@
       if (filter) {
         Array.from(replacement.querySelectorAll('[data-assignment-filter]'))
           .find(button => button.dataset.assignmentFilter === filter)?.focus({ preventScroll: true });
+      } else if (tableSort) {
+        Array.from(replacement.querySelectorAll('[data-table-sort]'))
+          .find(anchor => anchor.dataset.tableSort === tableSort)?.focus({ preventScroll: true });
+      } else if (tableTrigger) {
+        Array.from(replacement.querySelectorAll('[data-open-table-options]'))
+          .find(trigger => trigger.offsetWidth)?.focus({ preventScroll: true });
       } else if (link) {
         Array.from(replacement.querySelectorAll('a[href]')).find(anchor => anchor.href === link.href)?.focus({ preventScroll: true });
       } else if (buttonId) {
@@ -113,9 +118,31 @@
     });
   }
 
+  document.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-open-table-options], [data-close-table-options]');
+    if (trigger) {
+      const dialog = document.querySelector('[data-table-options-dialog]');
+      if (trigger.hasAttribute('data-close-table-options')) dialog?.close();
+      else if (dialog && !dialog.open) {
+        dialog.showModal();
+        dialog.addEventListener('close', () => trigger.focus({ preventScroll: true }), { once: true });
+      }
+      return;
+    }
+    const link = event.target.closest('a[data-live-table-link]');
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || url.pathname !== location.pathname) return;
+    event.preventDefault();
+    link.closest('[data-table-options-dialog]')?.close();
+    changeFilters(url, true);
+  });
   document.addEventListener('change', event => {
     const select = event.target;
     if (select.matches('select[data-auto-filter]')) select.form?.requestSubmit();
+    if (select.matches('select[data-table-filter-column]') && select.form.elements.isi.value.trim()) {
+      select.form.requestSubmit();
+    }
   });
   document.addEventListener('submit', event => {
     const form = event.target;
@@ -123,6 +150,7 @@
     const url = new URL(form.action);
     if (url.origin !== location.origin || url.pathname !== location.pathname) return;
     event.preventDefault();
+    form.closest('[data-table-options-dialog]')?.close();
     const params = new URLSearchParams(new FormData(form));
     if (pendingFilter?.pathname === url.pathname && params.has('kelas')) {
       if (form.classList.contains('scope-bar')) {

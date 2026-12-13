@@ -1,0 +1,12 @@
+<thead role="rowgroup">
+  <tr role="row">
+    <%- include('table-number-heading') %>
+    <% for (const [key, label] of headers) { %>
+      <% if (key) { %>
+        <%- include('table-column', { key, label }) %>
+      <% } else { %>
+        <th scope="col" role="columnheader"><%= label %></th>
+      <% } %>
+    <% } %>
+  </tr>
+</thead>

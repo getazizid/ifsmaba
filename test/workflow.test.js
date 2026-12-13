@@ -728,13 +728,16 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const missingNext = await admin.page(missingPath + '&kelas=XI-Progres&q=Belum&page=2');
   const missingNextTable = missingNext.match(/<div class="table-wrap"[^>]+aria-label="Siswa belum mengumpulkan"[\s\S]*?<\/table>/)?.[0];
   assert.ok(missingNextTable);
-  assert.match(missingNextTable, /<tr><th class="table-number" scope="col">No\.<\/th>/);
+  assert.match(missingNextTable, /<th class="table-number" scope="col" role="columnheader">\s*<span class="table-column-label">No\./);
+  assert.match(missingNextTable, /data-open-table-options/);
   assert.match(missingNextTable, /<tr>\s*<td class="table-number">31<\/td>/);
   assert.match(missingNextTable, /0000080231/);
   assert.doesNotMatch(missingNextTable, /0000080201/);
   const descendingMissing = (await admin.page(missingPath + '&kelas=XI-Progres&urut=nama&arah=desc'))
     .match(/<table>[\s\S]*?<\/table>/)?.[0];
   assert.ok(descendingMissing);
+  assert.match(descendingMissing, /aria-sort="descending"/);
+  assert.match(descendingMissing, /href="[^\"]*urut=nama&amp;arah=asc[^\"]*" data-live-table-link data-table-sort="nama"/);
   assert.match(descendingMissing, /0000080231[\s\S]*0000080230/);
   assert.doesNotMatch(descendingMissing, /0000080201/);
   const descendingNext = await admin.page(missingPath + '&kelas=XI-Progres&urut=nama&arah=desc&page=2');
@@ -770,7 +773,7 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const taskTable = groupedTasks.match(/<table>[\s\S]*?<\/table>/)?.[0];
   assert.ok(taskTable);
   assert.equal([...taskTable.matchAll(/<strong>Tugas tiga kelas<\/strong>/g)].length, 1);
-  assert.match(taskTable, /<th scope="col">Kelas tujuan<\/th>/);
+  assert.match(taskTable, /<th scope="col" role="columnheader">\s*<span class="table-column-label">\s*Kelas tujuan/);
   assert.match(taskTable, /<td class="assignment-classes">[\s\S]*?>XI-B<\/span>[\s\S]*?>XI-C<\/span>[\s\S]*?>XI-Progres<\/span>/);
   assert.match(taskTable, /Tugas tiga kelas, 2 masuk/);
   const filteredTaskGroup = (await admin.page('/admin/tugas?kelas=XI-B&kolom=kelas&isi=XI-Progres&urut=masuk&arah=desc'))
@@ -941,6 +944,7 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(personalGrade, /class="grade-breakdown" open/);
   const zeroResult = await otherStudent.page('/siswa?kolom=nilai&isi=%3E100');
   assert.match(zeroResult, /Tidak ada nilai yang cocok dengan filter/);
+  assert.match(zeroResult, /<div class="table-compact-controls">\s*<button[^>]+data-open-table-options/);
   assert.match(zeroResult, /<small> \/ 100<\/small>/);
 
   for (const path of ['/admin', '/admin/siswa', '/admin/tugas', '/admin/pengumpulan', '/admin/nilai',

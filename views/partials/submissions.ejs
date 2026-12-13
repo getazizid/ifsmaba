@@ -1,7 +1,7 @@
 <% if (submissions.length) { %>
   <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel pengumpulan">
     <table>
-      <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Siswa / NISN</th><th scope="col">Tugas</th><th scope="col">Dikumpulkan</th><th scope="col">Aksi</th></tr></thead>
+      <%- include('table-head', { headers: [['nama', 'Siswa / NISN'], ['judul', 'Tugas'], ['tanggal', 'Dikumpulkan'], ['', 'Aksi']] }) %>
       <tbody>
         <% for (const [index, record] of submissions.entries()) { %>
           <tr>

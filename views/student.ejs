@@ -61,20 +61,15 @@
     <% if (totalComponents) { %>
       <details class="grade-breakdown" <%= typeof tableState !== 'undefined' && tableState.active ? 'open' : '' %>>
         <summary>Rincian nilai (<%= totalComponents %>)</summary>
-        <%- include('partials/table-options') %>
+        <%- include('partials/table-options', { empty: !components.length }) %>
         <% if (components.length) { %>
         <div class="table-wrap">
           <table class="student-grade-table" role="table" aria-label="Rincian komponen nilai">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th class="table-number" scope="col" role="columnheader">No.</th>
-                <th scope="col" role="columnheader">Komponen</th>
-                <th scope="col" role="columnheader">Bobot</th>
-                <th scope="col" role="columnheader">Nilai</th>
-                <th scope="col" role="columnheader">Kontribusi</th>
-                <th scope="col" role="columnheader">Catatan</th>
-              </tr>
-            </thead>
+            <caption class="student-table-tools"><%- include('partials/table-filter-trigger') %></caption>
+            <%- include('partials/table-head', {
+              headers: [['komponen', 'Komponen'], ['bobot', 'Bobot'], ['nilai', 'Nilai'],
+                ['kontribusi', 'Kontribusi'], ['catatan', 'Catatan']]
+            }) %>
             <tbody role="rowgroup">
               <% for (const [index, item] of components.entries()) { %>
                 <tr role="row">

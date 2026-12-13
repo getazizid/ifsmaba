@@ -67,7 +67,7 @@
     </div>
   </form>
   <%- include('partials/submission-progress') %>
-  <%- include('partials/table-options') %>
+  <%- include('partials/table-options', { empty: !(missingOnly ? missingStudents : submissions).length }) %>
   <% if (missingOnly) { %>
     <%- include('partials/missing-submissions') %>
   <% } else { %>

@@ -1,0 +1,20 @@
+<% const options = typeof tableState !== 'undefined' ? tableState : null;
+   const active = options?.sort === key;
+   const direction = active && options.direction === 'asc' ? 'desc' : 'asc';
+   const query = options ? new URLSearchParams([...options.context, ...options.parameters]) : null;
+   if (query) {
+     query.set('urut', key);
+     query.set('arah', direction);
+   }
+   const sortLabel = 'Urutkan ' + label + (direction === 'asc' ? ' naik' : ' turun'); %>
+<th scope="col" role="columnheader"<% if (active) { %> aria-sort="<%= options.direction === 'asc' ? 'ascending' : 'descending' %>"<% } %>>
+  <span class="table-column-label">
+    <%= label %>
+    <% if (query) { %>
+      <a class="table-icon-control" href="<%= options.action %>?<%= query %>" data-live-table-link data-table-sort="<%= key %>"
+        data-sort-direction="<%= active ? options.direction : '' %>" aria-label="<%= sortLabel %>" title="<%= sortLabel %>">
+        <%- include('table-arrows') %>
+      </a>
+    <% } %>
+  </span>
+</th>

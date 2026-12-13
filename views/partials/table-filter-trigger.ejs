@@ -1,0 +1,7 @@
+<% if (typeof tableState !== 'undefined') { %>
+  <button class="table-icon-control" type="button" data-open-table-options
+    aria-haspopup="dialog" aria-controls="table-options-dialog" aria-label="Urutkan dan filter kolom" title="Urutkan dan filter kolom"
+    <%= tableState.active ? 'data-active' : '' %>>
+    <%- include('table-arrows') %>
+  </button>
+<% } %>

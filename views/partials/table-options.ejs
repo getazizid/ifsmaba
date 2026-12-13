@@ -1,6 +1,12 @@
 <% if (typeof tableState !== 'undefined') { %>
-  <details class="table-options" data-table-options <%= tableState.active ? 'open' : '' %>>
-    <summary>Urutkan dan filter kolom</summary>
+  <% if (typeof empty !== 'undefined' && empty) { %>
+    <div class="table-compact-controls"><%- include('table-filter-trigger') %></div>
+  <% } %>
+  <dialog class="modal table-options-dialog" id="table-options-dialog" data-table-options-dialog aria-labelledby="table-options-title">
+    <header class="section-heading modal-heading">
+      <h2 id="table-options-title">Urutkan dan filter kolom</h2>
+      <button class="button secondary icon-button" type="button" data-close-table-options aria-label="Tutup" autofocus>×</button>
+    </header>
     <form method="get" action="<%= tableState.action %>" class="table-options-form" data-live-filter>
       <% for (const [key, value] of tableState.context) { %>
         <input type="hidden" name="<%= key %>" value="<%= value %>">
@@ -20,7 +26,7 @@
         </select>
       </label>
       <label>Filter kolom
-        <select name="kolom" data-auto-filter>
+        <select name="kolom" data-table-filter-column>
           <option value="">Semua data</option>
           <% for (const [key, entry] of Object.entries(tableState.columns)) { %>
             <option value="<%= key %>" <%= tableState.filter === key ? 'selected' : '' %>><%= entry.label %></option>
@@ -32,11 +38,11 @@
           placeholder="<%= tableState.columns[tableState.filter]?.numeric ? 'Contoh: >=80' : 'Ketik nilai atau teks' %>">
       </label>
       <div class="table-option-actions">
-        <button class="button secondary" id="table-filter-submit" type="submit">Filter</button>
+        <button class="button primary" id="table-filter-submit" type="submit">Filter</button>
         <% if (tableState.active) { %>
-          <a class="button secondary" href="<%= tableState.action %><%= tableState.context.size ? '?' + tableState.context : '' %>">Reset filter kolom</a>
+          <a class="button secondary" data-live-table-link href="<%= tableState.action %><%= tableState.context.size ? '?' + tableState.context : '' %>">Reset filter kolom</a>
         <% } %>
       </div>
     </form>
-  </details>
+  </dialog>
 <% } %>

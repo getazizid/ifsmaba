@@ -1748,22 +1748,39 @@ body.auth-shell { background: var(--surface); }
 .filter input, .filter select { min-height: 2.45rem; padding: .42rem .7rem; }
 .filter .button { min-height: 2.45rem; }
 
-.table-options {
-  margin-bottom: .85rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-muted);
+.table-column-label { display: inline-flex; align-items: center; gap: .25rem; }
+.table-icon-control {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  border: 0;
+  border-radius: .3rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
 }
-.table-options summary { padding: .65rem .85rem; cursor: pointer; font-weight: 650; }
+.table-icon-control:hover, .table-icon-control[data-active], th[aria-sort] .table-icon-control {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.table-icon-control[data-sort-direction="asc"] .table-arrow-down,
+.table-icon-control[data-sort-direction="desc"] .table-arrow-up { opacity: .28; }
+.table-compact-controls { display: flex; justify-content: flex-end; margin-bottom: .4rem; }
+.student-table-tools { display: none; }
+@media (pointer: coarse) {
+  .table-icon-control { width: 2rem; height: 2rem; }
+}
 .table-options-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   align-items: end;
-  gap: .6rem;
-  padding: 0 .85rem .85rem;
+  gap: .7rem;
 }
 .table-options-form label, .table-options-form select { min-width: 0; }
-.table-option-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.table-option-actions { display: flex; flex-wrap: wrap; gap: .45rem; grid-column: 1 / -1; }
 .table-options-form .button { min-height: 2.75rem; }
 
 .table-wrap {
@@ -2223,6 +2240,7 @@ dd { margin: .15rem 0 0; font-weight: 540; color: var(--ink); }
 
   .grade-breakdown .table-wrap { border: 0; background: transparent; }
   .student-grade-table { display: block; }
+  .student-table-tools { display: flex; justify-content: flex-end; margin-bottom: .4rem; }
   .student-grade-table thead {
     position: absolute;
     width: 1px;

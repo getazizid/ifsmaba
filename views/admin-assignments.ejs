@@ -58,11 +58,11 @@
       <a class="button primary" href="/admin/tugas?tambah=1" <% if (!edit) { %>data-open-dialog="assignment-form"<% } %>>Tambah tugas</a>
     </header>
     <%- include('partials/table-search', { action: '/admin/tugas', label: 'Cari tugas', placeholder: 'Judul atau kelas' }) %>
-    <%- include('partials/table-options') %>
+    <%- include('partials/table-options', { empty: !assignments.length }) %>
     <% if (assignments.length) { %>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel tugas">
         <table>
-          <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Tugas</th><th scope="col">Kelas tujuan</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
+          <%- include('partials/table-head', { headers: [['judul', 'Tugas'], ['kelas', 'Kelas tujuan'], ['status', 'Status'], ['masuk', 'Masuk'], ['', 'Aksi']] }) %>
           <tbody>
             <% for (const [index, item] of assignments.entries()) { %>
               <% const grouped = item.members.length > 1;

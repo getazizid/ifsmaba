@@ -61,11 +61,11 @@
     <button class="button secondary" type="submit">Cari</button>
     <% if (q) { %><a class="button secondary" href="/admin/nilai">Reset</a><% } %>
   </form>
-  <%- include('partials/table-options') %>
+  <%- include('partials/table-options', { empty: !students.length }) %>
   <% if (students.length) { %>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel nilai siswa">
       <table>
-        <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Siswa</th><th scope="col">Kelas</th><th scope="col">Bobot dinilai</th><th scope="col">Nilai berbobot</th><th scope="col">Aksi</th></tr></thead>
+        <%- include('partials/table-head', { headers: [['nama', 'Siswa'], ['kelas', 'Kelas'], ['bobot', 'Bobot dinilai'], ['nilai', 'Nilai berbobot'], ['', 'Aksi']] }) %>
         <tbody>
           <% for (const [index, item] of students.entries()) {
             const assessedPct = Math.max(0, Math.min(100, Number(item.assessed) || 0));

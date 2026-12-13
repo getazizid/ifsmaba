@@ -47,11 +47,11 @@
     </header>
     <progress max="100" value="<%= used %>" aria-label="Total bobot terpakai"><%= used %>%</progress>
     <%- include('partials/table-search', { action: '/admin/nilai/komponen', label: 'Cari komponen', placeholder: 'Nama, kelas, atau tugas terhubung' }) %>
-    <%- include('partials/table-options') %>
+    <%- include('partials/table-options', { empty: !components.length }) %>
     <% if (components.length) { %>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel komponen nilai">
         <table>
-          <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Komponen</th><th scope="col">Kelas</th><th scope="col">Bobot</th><th scope="col">Aksi</th></tr></thead>
+          <%- include('partials/table-head', { headers: [['komponen', 'Komponen'], ['kelas', 'Kelas'], ['bobot', 'Bobot'], ['', 'Aksi']] }) %>
           <tbody>
             <% for (const [index, item] of components.entries()) { %>
               <tr><td class="table-number"><%= rowOffset + index + 1 %></td><td><strong><%= item.name %></strong><% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %></td>
