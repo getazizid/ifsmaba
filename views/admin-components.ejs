@@ -47,6 +47,7 @@
     </header>
     <progress max="100" value="<%= used %>" aria-label="Total bobot terpakai"><%= used %>%</progress>
     <%- include('partials/table-search', { action: '/admin/nilai/komponen', label: 'Cari komponen', placeholder: 'Nama, kelas, atau tugas terhubung' }) %>
+    <%- include('partials/table-options') %>
     <% if (components.length) { %>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel komponen nilai">
         <table>
@@ -68,7 +69,7 @@
           </tbody>
         </table>
       </div>
-    <% } else { %><p class="empty"><%= q ? 'Tidak ada komponen yang cocok.' : 'Belum ada komponen nilai pada halaman ini.' %></p><% } %>
+    <% } else { %><p class="empty"><%= q || (typeof tableState !== 'undefined' && tableState.term) ? 'Tidak ada komponen yang cocok.' : 'Belum ada komponen nilai pada halaman ini.' %></p><% } %>
     <%- include('partials/pager', { base: '/admin/nilai/komponen', query: 'q=' + encodeURIComponent(q) + '&' }) %>
   </section>
 <%- include('partials/admin-end') %>

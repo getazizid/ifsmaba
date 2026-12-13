@@ -1,0 +1,5 @@
+<% if (typeof tableState !== 'undefined') { %>
+  <% for (const [key, value] of tableState.parameters) { %>
+    <input type="hidden" name="<%= key %>" value="<%= value %>">
+  <% } %>
+<% } %>

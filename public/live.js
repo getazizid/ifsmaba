@@ -46,6 +46,9 @@
       const gradeDetails = node.querySelector('.grade-breakdown');
       const newGradeDetails = replacement.querySelector('.grade-breakdown');
       if (gradeDetails && newGradeDetails) newGradeDetails.open = gradeDetails.open;
+      const tableTools = node.querySelector('[data-table-options]');
+      const newTableTools = replacement.querySelector('[data-table-options]');
+      if (tableTools && newTableTools) newTableTools.open = tableTools.open;
       const flash = node.querySelector(':scope > [data-portal-flash]');
       if (flash && !replacement.querySelector(':scope > [data-portal-flash]')) replacement.firstElementChild?.after(flash);
       const scroll = Array.from(node.querySelectorAll('.table-wrap'), table => table.scrollLeft);

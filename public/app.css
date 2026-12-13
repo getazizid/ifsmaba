@@ -1066,7 +1066,7 @@ body.auth-shell { background: var(--surface); }
   border-top: 1px solid var(--line);
   padding-top: .85rem;
 }
-.grade-breakdown summary {
+.grade-breakdown > summary {
   display: inline-flex;
   align-items: center;
   gap: .45rem;
@@ -1076,13 +1076,13 @@ body.auth-shell { background: var(--surface); }
   cursor: pointer;
   list-style: none;
 }
-.grade-breakdown summary::-webkit-details-marker { display: none; }
-.grade-breakdown summary::before {
+.grade-breakdown > summary::-webkit-details-marker { display: none; }
+.grade-breakdown > summary::before {
   content: "▸";
   display: inline-block;
   transition: transform .15s var(--ease);
 }
-.grade-breakdown[open] summary::before { transform: rotate(90deg); }
+.grade-breakdown[open] > summary::before { transform: rotate(90deg); }
 .grade-breakdown .table-wrap { margin-top: .75rem; }
 .grade-breakdown th, .grade-breakdown td { padding: .62rem .75rem; }
 .student-grade-component { overflow-wrap: anywhere; }
@@ -1747,6 +1747,24 @@ body.auth-shell { background: var(--surface); }
 .filter label { width: min(21rem, 100%); font-size: .84rem; }
 .filter input, .filter select { min-height: 2.45rem; padding: .42rem .7rem; }
 .filter .button { min-height: 2.45rem; }
+
+.table-options {
+  margin-bottom: .85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+.table-options summary { padding: .65rem .85rem; cursor: pointer; font-weight: 650; }
+.table-options-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+  gap: .6rem;
+  padding: 0 .85rem .85rem;
+}
+.table-options-form label, .table-options-form select { min-width: 0; }
+.table-option-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.table-options-form .button { min-height: 2.75rem; }
 
 .table-wrap {
   max-width: 100%;

@@ -37,6 +37,9 @@
     </div>
     <a class="button secondary" href="/admin/pengumpulan">Lihat semua</a>
   </header>
-  <%- include('partials/submissions', { rowOffset: 0 }) %>
+  <%- include('partials/table-options') %>
+  <%- include('partials/submissions', {
+    rowOffset: 0, emptyMessage: typeof tableState !== 'undefined' && tableState.term ? 'Tidak ada pengumpulan terbaru yang cocok.' : 'Belum ada tugas yang dikumpulkan.'
+  }) %>
 </section>
 <%- include('partials/admin-end') %>

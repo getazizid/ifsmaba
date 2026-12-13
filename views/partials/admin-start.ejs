@@ -58,6 +58,7 @@
     </div>
     <% if (classMenu && classOptions.length) { %>
       <form action="<%= classMenu %>" method="get" class="scope-bar" data-live-filter>
+        <%- include('table-option-fields') %>
         <% if (typeof classQuery !== 'undefined') { %>
           <% for (const [key, value] of Object.entries(classQuery)) { %>
             <% if (value) { %><input type="hidden" name="<%= key %>" value="<%= value %>"><% } %>

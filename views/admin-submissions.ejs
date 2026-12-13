@@ -45,6 +45,7 @@
   <% } %>
   <form method="get" action="/admin/pengumpulan" class="filter submission-filter" role="search" data-live-filter>
     <input type="hidden" name="kelas" value="<%= selectedClass %>">
+    <%- include('partials/table-option-fields') %>
     <% if (missingOnly) { %><input type="hidden" name="status" value="belum"><% } %>
     <label class="submission-search"><%= missingOnly ? 'Cari siswa' : 'Cari pengumpulan' %>
       <input type="search" name="q" value="<%= q %>" placeholder="<%= missingOnly ? 'Nama atau NISN' : 'Nama, NISN, atau tugas' %>" maxlength="100">
@@ -66,10 +67,12 @@
     </div>
   </form>
   <%- include('partials/submission-progress') %>
+  <%- include('partials/table-options') %>
   <% if (missingOnly) { %>
     <%- include('partials/missing-submissions') %>
   <% } else { %>
-    <%- include('partials/submissions', { manage: true, emptyMessage: q ? 'Tidak ada pengumpulan yang cocok.' : 'Belum ada pengumpulan pada halaman ini.' }) %>
+    <%- include('partials/submissions', { manage: true, emptyMessage: q || (typeof tableState !== 'undefined' && tableState.term)
+      ? 'Tidak ada pengumpulan yang cocok.' : 'Belum ada pengumpulan pada halaman ini.' }) %>
   <% } %>
   <%- include('partials/pager', { base, query: (missingOnly ? missingFilters : filters).toString() + '&' }) %>
 </section>

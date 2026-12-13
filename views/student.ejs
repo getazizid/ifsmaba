@@ -57,9 +57,12 @@
         <% } %>
       </div>
     </div>
-    <% if (components.length) { %>
-      <details class="grade-breakdown">
-        <summary>Rincian nilai (<%= components.length %>)</summary>
+    <% const totalComponents = typeof componentCount === 'undefined' ? components.length : componentCount; %>
+    <% if (totalComponents) { %>
+      <details class="grade-breakdown" <%= typeof tableState !== 'undefined' && tableState.active ? 'open' : '' %>>
+        <summary>Rincian nilai (<%= totalComponents %>)</summary>
+        <%- include('partials/table-options') %>
+        <% if (components.length) { %>
         <div class="table-wrap">
           <table class="student-grade-table" role="table" aria-label="Rincian komponen nilai">
             <thead role="rowgroup">
@@ -109,6 +112,7 @@
             </tbody>
           </table>
         </div>
+        <% } else { %><p class="empty">Tidak ada nilai yang cocok dengan filter.</p><% } %>
       </details>
     <% } %>
   </section>

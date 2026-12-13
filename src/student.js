@@ -7,6 +7,7 @@ import { gradeSummary, hashPassword, textValue, UserError, verifyPassword } from
 import { imageExtensions, imageType, uploadImageForm } from './drive.js';
 import { queueDriveRemoval } from './drive-cleanup.js';
 import { moveToTrash } from './trash.js';
+import { filterTableItems, tableOptions } from './table-options.js';
 
 const passwordPath = '/siswa/kata-sandi';
 
@@ -119,12 +120,14 @@ export function studentRoutes(db, drive) {
       ...item,
       weighted: item.score == null ? null : gradeSummary([item]).total
     }));
+    const tableState = tableOptions(req, 'studentGrades', '/siswa');
     res.render('student', {
       title: 'Daftar tugas',
       student: { name, class_name },
       assignments,
-      components,
-      grade: gradeSummary(components)
+      components: filterTableItems(components, tableState),
+      componentCount: components.length,
+      grade: gradeSummary(components), tableState
     });
   });
 

@@ -1,11 +1,12 @@
 <% if (page > 1 || nextPage) { %>
+  <% const tableQuery = typeof tableState !== 'undefined' && tableState.parameters.size ? tableState.parameters + '&' : ''; %>
   <nav class="pager" aria-label="Paginasi">
     <% if (page > 1) { %>
-      <a class="button secondary" href="<%= base %>?<%= query %>page=<%= page - 1 %>">Sebelumnya</a>
+      <a class="button secondary" href="<%= base %>?<%= query %><%= tableQuery %>page=<%= page - 1 %>">Sebelumnya</a>
     <% } %>
     <span>Halaman <%= page %></span>
     <% if (nextPage) { %>
-      <a class="button secondary" href="<%= base %>?<%= query %>page=<%= page + 1 %>">Berikutnya</a>
+      <a class="button secondary" href="<%= base %>?<%= query %><%= tableQuery %>page=<%= page + 1 %>">Berikutnya</a>
     <% } %>
   </nav>
 <% } %>

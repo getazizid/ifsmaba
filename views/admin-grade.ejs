@@ -46,6 +46,7 @@
     <div><span>Bobot dinilai</span><strong><%= formatNumber(summary.assessed) %>%<small> dari <%= formatNumber(summary.weight) %>% terpasang</small></strong></div>
   </div>
   <%- include('partials/table-search', { action: gradePath, label: 'Cari nilai', placeholder: 'Komponen atau judul tugas' }) %>
+  <%- include('partials/table-options') %>
   <% if (marks.length) { %>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel nilai per komponen">
         <table>

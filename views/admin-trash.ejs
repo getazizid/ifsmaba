@@ -1,6 +1,7 @@
 <%- include('partials/admin-start', { subtitle: 'Pulihkan tugas, siswa, pengumpulan, komponen, atau nilai yang dihapus.' }) %>
 <section class="panel">
   <form method="get" action="/admin/sampah" class="filter" role="search" data-live-filter>
+    <%- include('partials/table-option-fields') %>
     <label>Cari data
       <input type="search" name="q" value="<%= q %>" placeholder="Nama, judul, atau kelas" maxlength="100">
     </label>
@@ -15,6 +16,7 @@
     <button class="button secondary" id="trash-search" type="submit">Cari</button>
     <% if (q || kind) { %><a class="button secondary" href="/admin/sampah">Reset</a><% } %>
   </form>
+  <%- include('partials/table-options') %>
   <% if (items.length) { %>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel Sampah">
       <table>
@@ -49,7 +51,7 @@
       </table>
     </div>
   <% } else { %>
-    <p class="empty"><%= q || kind ? 'Tidak ada data yang cocok.' : 'Sampah masih kosong.' %></p>
+    <p class="empty"><%= q || kind || (typeof tableState !== 'undefined' && tableState.term) ? 'Tidak ada data yang cocok.' : 'Sampah masih kosong.' %></p>
   <% } %>
   <%- include('partials/pager', { base: '/admin/sampah', query: new URLSearchParams({ jenis: kind, q }).toString() + '&' }) %>
 </section>

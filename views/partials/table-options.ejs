@@ -1,0 +1,42 @@
+<% if (typeof tableState !== 'undefined') { %>
+  <details class="table-options" data-table-options <%= tableState.active ? 'open' : '' %>>
+    <summary>Urutkan dan filter kolom</summary>
+    <form method="get" action="<%= tableState.action %>" class="table-options-form" data-live-filter>
+      <% for (const [key, value] of tableState.context) { %>
+        <input type="hidden" name="<%= key %>" value="<%= value %>">
+      <% } %>
+      <label>Urutkan berdasarkan
+        <select name="urut" data-auto-filter>
+          <option value="">Urutan awal</option>
+          <% for (const [key, entry] of Object.entries(tableState.columns)) { %>
+            <option value="<%= key %>" <%= tableState.sort === key ? 'selected' : '' %>><%= entry.label %></option>
+          <% } %>
+        </select>
+      </label>
+      <label>Arah
+        <select name="arah" data-auto-filter>
+          <option value="asc" <%= tableState.direction === 'asc' ? 'selected' : '' %>>A–Z / terkecil dulu</option>
+          <option value="desc" <%= tableState.direction === 'desc' ? 'selected' : '' %>>Z–A / terbesar dulu</option>
+        </select>
+      </label>
+      <label>Filter kolom
+        <select name="kolom" data-auto-filter>
+          <option value="">Semua data</option>
+          <% for (const [key, entry] of Object.entries(tableState.columns)) { %>
+            <option value="<%= key %>" <%= tableState.filter === key ? 'selected' : '' %>><%= entry.label %></option>
+          <% } %>
+        </select>
+      </label>
+      <label>Isi filter
+        <input type="search" name="isi" value="<%= tableState.term %>" maxlength="100"
+          placeholder="<%= tableState.columns[tableState.filter]?.numeric ? 'Contoh: >=80' : 'Ketik nilai atau teks' %>">
+      </label>
+      <div class="table-option-actions">
+        <button class="button secondary" id="table-filter-submit" type="submit">Filter</button>
+        <% if (tableState.active) { %>
+          <a class="button secondary" href="<%= tableState.action %><%= tableState.context.size ? '?' + tableState.context : '' %>">Reset filter kolom</a>
+        <% } %>
+      </div>
+    </form>
+  </details>
+<% } %>

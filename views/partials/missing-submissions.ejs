@@ -17,7 +17,7 @@
   <p class="empty">Pilih tugas untuk melihat siswa yang belum mengumpulkan.</p>
 <% } else if (progress.target && progress.collected === progress.target) { %>
   <p class="empty">Semua siswa yang mendapat tugas ini sudah mengumpulkan.</p>
-<% } else if (q && progress.target) { %>
+<% } else if ((q || (typeof tableState !== 'undefined' && tableState.term)) && progress.target) { %>
   <p class="empty">Tidak ada siswa yang cocok dengan pencarian.</p>
 <% } else if (progress.target) { %>
   <p class="empty">Tidak ada siswa pada halaman ini.</p>

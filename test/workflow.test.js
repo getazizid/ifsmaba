@@ -728,6 +728,19 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(missingNextTable, /<tr>\s*<td class="table-number">31<\/td>/);
   assert.match(missingNextTable, /0000080231/);
   assert.doesNotMatch(missingNextTable, /0000080201/);
+  const descendingMissing = (await admin.page(missingPath + '&kelas=XI-Progres&urut=nama&arah=desc'))
+    .match(/<table>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(descendingMissing);
+  assert.match(descendingMissing, /0000080231[\s\S]*0000080230/);
+  assert.doesNotMatch(descendingMissing, /0000080201/);
+  const descendingNext = await admin.page(missingPath + '&kelas=XI-Progres&urut=nama&arah=desc&page=2');
+  assert.match(descendingNext, /0000080201/);
+  assert.match(descendingNext, /urut=nama&amp;arah=desc&amp;page=1/);
+  const columnFiltered = (await admin.page(missingPath + '&kelas=XI-Progres&kolom=nisn&isi=0000080231'))
+    .match(/<table>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(columnFiltered);
+  assert.match(columnFiltered, /0000080231/);
+  assert.doesNotMatch(columnFiltered, /0000080230/);
   assert.match(missingNext, /data-copy-missing="[^"]+">Salin yang belum<\/button>/);
   const copyPath = missingPath + '&format=wa';
   const copyResponse = await admin.request(copyPath + '&kelas=XI-Progres&q=Belum+31&page=2', undefined, 'text/plain', true);
@@ -756,6 +769,10 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(taskTable, /<th scope="col">Kelas tujuan<\/th>/);
   assert.match(taskTable, /<td class="assignment-classes">[\s\S]*?>XI-B<\/span>[\s\S]*?>XI-C<\/span>[\s\S]*?>XI-Progres<\/span>/);
   assert.match(taskTable, /Tugas tiga kelas, 2 masuk/);
+  const filteredTaskGroup = (await admin.page('/admin/tugas?kelas=XI-B&kolom=kelas&isi=XI-Progres&urut=masuk&arah=desc'))
+    .match(/<table>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(filteredTaskGroup);
+  assert.match(filteredTaskGroup, /Tugas tiga kelas, 2 masuk/);
   for (const task of classTasks) {
     assert.ok(groupedTasks.includes(`/admin/pengumpulan?tugas=${task.id}&amp;kelas=${task.class_name}`));
     assert.ok(groupedTasks.includes(`href="/admin/tugas/${task.id}"`));
@@ -908,6 +925,24 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.equal((await rows(db, 'SELECT id FROM trash_items WHERE id = ?', [originalAnswer])).length, 1);
   assert.equal((await rows(db, 'SELECT id FROM submission_images WHERE id = ?', [trashImage])).length, 0);
   assert.equal(files.has('trash-photo'), true);
+
+  const numericGrades = (await admin.page('/admin/nilai?kelas=XI-B&urut=nilai&arah=desc&kolom=nilai&isi=%3E%3D90'))
+    .match(/<table>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(numericGrades);
+  assert.match(numericGrades, /0012345679/);
+  const personalGrade = await otherStudent.page('/siswa?urut=nilai&arah=desc&kolom=nilai&isi=%3E90');
+  const personalGradeTable = personalGrade.match(/<table class="student-grade-table"[\s\S]*?<\/table>/)?.[0];
+  assert.ok(personalGradeTable);
+  assert.match(personalGradeTable, /Praktik[\s\S]*UH 1/);
+  assert.match(personalGrade, /class="grade-breakdown" open/);
+  const zeroResult = await otherStudent.page('/siswa?kolom=nilai&isi=%3E100');
+  assert.match(zeroResult, /Tidak ada nilai yang cocok dengan filter/);
+  assert.match(zeroResult, /<small> \/ 100<\/small>/);
+
+  for (const path of ['/admin', '/admin/siswa', '/admin/tugas', '/admin/pengumpulan', '/admin/nilai',
+    '/admin/nilai/2', '/admin/nilai/komponen', '/admin/sampah']) {
+    assert.match(await admin.page(path), /Urutkan dan filter kolom/);
+  }
 
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');
