@@ -704,6 +704,40 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const noPending = await admin.request(copyPath + '&kelas=XI-Pembanding');
   assert.match(await noPending.text(), /Tidak ada siswa yang belum mengumpulkan/);
 
+  const batchTask = new URLSearchParams([
+    ['title', 'Tugas tiga kelas'], ['description', 'Buat laporan'], ['published', 'on'], ['class_checklist', '1'],
+    ['class_name', 'XI-B'], ['class_name', 'XI-C'], ['class_name', 'XI-Progres']
+  ]);
+  assert.equal(await admin.post('/admin/tugas', batchTask), '/admin/tugas');
+  const classTasks = await rows(db, "SELECT id, class_name FROM assignments WHERE title = 'Tugas tiga kelas' ORDER BY class_name");
+  assert.deepEqual(classTasks.map(item => item.class_name), ['XI-B', 'XI-C', 'XI-Progres']);
+  await rows(db, "INSERT INTO submissions (assignment_id, student_id, note, submitted_at) VALUES (?, 2, 'Uji', UTC_TIMESTAMP()), (?, ?, 'Uji', UTC_TIMESTAMP())",
+    [classTasks[0].id, classTasks[2].id, progressStudents[0]]);
+  const groupedTasks = await admin.page('/admin/tugas?kelas=XI-B&q=Tugas+tiga+kelas');
+  const taskTable = groupedTasks.match(/<table>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(taskTable);
+  assert.equal([...taskTable.matchAll(/<strong>Tugas tiga kelas<\/strong>/g)].length, 1);
+  assert.match(taskTable, /<small>3 kelas/);
+  assert.match(taskTable, /Tugas tiga kelas, 2 masuk/);
+  for (const task of classTasks) {
+    assert.ok(groupedTasks.includes(`/admin/pengumpulan?tugas=${task.id}&amp;kelas=${task.class_name}`));
+    assert.ok(groupedTasks.includes(`href="/admin/tugas/${task.id}"`));
+    assert.ok(groupedTasks.includes(`data-delete-action="/admin/tugas/${task.id}/hapus"`));
+  }
+  assert.match(await otherStudent.page('/siswa'), /Tugas tiga kelas/);
+  batchTask.set('title', 'Tugas batch invalid');
+  batchTask.append('class_name', 'Kelas invalid');
+  assert.equal(await admin.post('/admin/tugas', batchTask), '/admin/tugas?tambah=1');
+  assert.equal((await rows(db, "SELECT id FROM assignments WHERE title = 'Tugas batch invalid'")).length, 0);
+
+  await rows(db, `INSERT INTO assignments (title, description, class_name) VALUES
+    ('Tugas lama per kelas', 'Isi sama', 'XI-B'), ('Tugas lama per kelas', 'Isi sama', 'XI-C'),
+    ('Tugas lama per kelas', 'Instruksi berbeda', 'XI-Progres')`);
+  const legacyTaskTable = (await admin.page('/admin/tugas?kelas=&q=Tugas+lama+per+kelas')).match(/<table>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(legacyTaskTable);
+  assert.equal([...legacyTaskTable.matchAll(/<strong>Tugas lama per kelas<\/strong>/g)].length, 2);
+  assert.match(legacyTaskTable, /<small>2 kelas/);
+
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');
   assert.equal((await otherStudent.request('/siswa')).status, 200);

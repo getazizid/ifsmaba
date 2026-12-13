@@ -469,8 +469,8 @@ function initAdminContent(root) {
 
 document.addEventListener('change', event => {
   const choice = event.target;
-  if (!choice.matches('[data-component-classes] input[type="checkbox"]:checked')) return;
-  const group = choice.closest('[data-component-classes]');
+  if (!choice.matches('[data-class-checklist] input[type="checkbox"]:checked')) return;
+  const group = choice.closest('[data-class-checklist]');
   for (const other of group.querySelectorAll('input[type="checkbox"]:checked')) {
     if (Boolean(choice.value) !== Boolean(other.value)) other.checked = false;
   }

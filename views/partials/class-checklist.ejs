@@ -1,0 +1,18 @@
+<input type="hidden" name="class_checklist" value="1">
+<fieldset class="mode-choices class-checklist" data-class-checklist>
+  <legend><%= legend %></legend>
+  <label class="check">
+    <input type="checkbox" name="class_name" value="" <%= selectedClass ? '' : 'checked' %>>
+    <span>Semua kelas</span>
+  </label>
+  <% if (classOptions.length) { %>
+    <div class="class-checklist-options">
+      <% for (const item of classOptions) { %>
+        <label class="check">
+          <input type="checkbox" name="class_name" value="<%= item.class_name %>" <%= selectedClass === item.class_name ? 'checked' : '' %>>
+          <span><%= item.class_name %></span>
+        </label>
+      <% } %>
+    </div>
+  <% } %>
+</fieldset>

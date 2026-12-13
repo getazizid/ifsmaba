@@ -1,4 +1,9 @@
 <%- include('partials/admin-start', { subtitle: 'Buat instruksi, pilih kelas, dan atur tenggat pengumpulan.', classQuery: { q } }) %>
+  <% const listFilters = new URLSearchParams({ kelas: selectedClass });
+     if (q) listFilters.set('q', q);
+     if (page > 1) listFilters.set('page', String(page));
+     const listHref = '/admin/tugas?' + listFilters;
+     const submissionHref = item => '/admin/pengumpulan?' + new URLSearchParams({ tugas: String(item.id), kelas: item.class_name ?? selectedClass }); %>
   <%- include('partials/modal-start', {
     modalId: 'assignment-form', modalTitle: edit ? 'Ubah tugas' : 'Tambah tugas',
     modalOpen: Boolean(edit || addOpen), closeHref: '/admin/tugas'
@@ -7,17 +12,21 @@
       <%- csrfField %>
       <label>Judul<input name="title" value="<%= edit?.title || '' %>" maxlength="150" required></label>
       <label>Instruksi<textarea name="description" rows="5" maxlength="8000" required><%= edit?.description || '' %></textarea></label>
-      <label>Kelas
-        <select name="class_name">
-          <option value="">Semua kelas</option>
-          <% if (edit?.class_name && !classes.some(item => item.class_name === edit.class_name)) { %>
-            <option value="<%= edit.class_name %>" selected><%= edit.class_name %></option>
-          <% } %>
-          <% for (const item of classes) { %>
-            <option value="<%= item.class_name %>" <%= (edit ? edit.class_name : selectedClass) === item.class_name ? 'selected' : '' %>><%= item.class_name %></option>
-          <% } %>
-        </select>
-      </label>
+      <% if (edit) { %>
+        <label>Kelas
+          <select name="class_name">
+            <option value="">Semua kelas</option>
+            <% if (edit.class_name && !classOptions.some(item => item.class_name === edit.class_name)) { %>
+              <option value="<%= edit.class_name %>" selected><%= edit.class_name %></option>
+            <% } %>
+            <% for (const item of classOptions) { %>
+              <option value="<%= item.class_name %>" <%= edit.class_name === item.class_name ? 'selected' : '' %>><%= item.class_name %></option>
+            <% } %>
+          </select>
+        </label>
+      <% } else { %>
+        <%- include('partials/class-checklist', { legend: 'Kelas tujuan' }) %>
+      <% } %>
       <label>Tenggat (WIB)<input type="datetime-local" name="due_at" value="<%= dateInput(edit?.due_at) %>"></label>
       <% const currentMode = edit?.submission_mode || 'image_or_note'; %>
       <fieldset class="mode-choices">
@@ -56,25 +65,51 @@
           <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Tugas</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
             <% for (const [index, item] of assignments.entries()) { %>
+              <% const grouped = item.members.length > 1;
+                 const groupHref = listHref + '&kelola=' + item.id;
+                 const groupDialog = 'assignment-classes-' + item.id;
+                 const classLabel = item.classCount > 1 ? item.classCount + ' kelas' : item.class_name || 'Semua kelas'; %>
               <tr>
                 <td class="table-number"><%= rowOffset + index + 1 %></td>
                 <th class="assignment-identity" scope="row">
                   <strong><%= item.title %></strong>
-                  <small><%= item.class_name || 'Semua kelas' %> · <%= formatDate(item.due_at) %> · <%= formatSubmissionMode(item.submission_mode) %></small>
+                  <small><%= classLabel %> · <%= formatDate(item.due_at) %> · <%= formatSubmissionMode(item.submission_mode) %></small>
                 </th>
                 <td><span class="badge <%= item.published ? 'success' : 'gray' %>"><%= item.published ? 'Terbit' : 'Draf' %></span></td>
-                <td><a class="count-pill" href="/admin/pengumpulan?tugas=<%= item.id %>" aria-label="Lihat pengumpulan <%= item.title %>"><%= item.submission_count %></a></td>
-                <td><div class="actions row-actions">
-                  <a class="action-chip table-action" href="/admin/tugas/<%= item.id %>" aria-label="Ubah tugas" title="Ubah tugas">
-                    <%- include('partials/action-icon', { icon: 'edit' }) %>
-                  </a>
-                  <%- include('partials/delete-button', { deleteLabel: 'Hapus tugas', deletePath: '/admin/tugas/' + item.id + '/hapus',
-                    deleteMessage: 'Hapus ' + item.title + '? Pengumpulan tugas ini ikut dihapus. Tautan tugas dari komponen nilai dilepas.' }) %>
-                </div></td></tr>
+                <td><a class="count-pill" href="<%= grouped ? groupHref : submissionHref(item) %>"
+                  <% if (grouped) { %>data-open-dialog="<%= groupDialog %>"<% } %>
+                  aria-label="Lihat pengumpulan <%= item.title %>, <%= item.submission_count %> masuk"><%= item.submission_count %></a></td>
+                <td>
+                  <% if (grouped) { %>
+                    <a class="action-chip table-action" href="<%= groupHref %>" data-open-dialog="<%= groupDialog %>" aria-label="Kelola per kelas" title="Kelola per kelas">
+                      <%- include('partials/action-icon', { icon: 'view' }) %>
+                    </a>
+                  <% } else { %>
+                    <%- include('partials/assignment-actions', { assignment: item }) %>
+                  <% } %>
+                </td>
+              </tr>
             <% } %>
           </tbody>
         </table>
       </div>
+      <% for (const item of assignments.filter(assignment => assignment.members.length > 1)) { %>
+        <% const membersByClass = Map.groupBy(item.members, member => member.class_name); %>
+        <%- include('partials/modal-start', {
+          modalId: 'assignment-classes-' + item.id, modalTitle: item.title,
+          modalOpen: !edit && openGroup === item.id, closeHref: listHref
+        }) %>
+          <ul class="assignment-group-list">
+            <% for (const member of item.members) { %>
+              <li>
+                <strong><%= member.class_name %><% if (membersByClass.get(member.class_name).length > 1) { %> <small>#<%= member.id %></small><% } %></strong>
+                <a class="count-pill" href="<%= submissionHref(member) %>" aria-label="Lihat <%= member.submission_count %> pengumpulan kelas <%= member.class_name %>"><%= member.submission_count %></a>
+                <%- include('partials/assignment-actions', { assignment: member }) %>
+              </li>
+            <% } %>
+          </ul>
+        </dialog>
+      <% } %>
     <% } else { %><p class="empty"><%= q ? 'Tidak ada tugas yang cocok.' : 'Belum ada tugas pada halaman ini.' %></p><% } %>
     <%- include('partials/pager', { base: '/admin/tugas', query: 'q=' + encodeURIComponent(q) + '&' }) %>
   </section>

@@ -83,23 +83,27 @@ function adminStudentPassword(raw, required = false) {
 
 function assignmentValues(body) {
   return [textValue(body.title, 150, 'Judul'), textValue(body.description, 8000, 'Instruksi'),
-    textValue(body.class_name, 60, 'Kelas', false) || null,
     parseDate(body.due_at), submissionModeValue(body.submission_mode), Number(body.published === 'on')];
+}
+
+function chooseClasses(body, allowMultiple = true) {
+  const selected = body.class_name;
+  const choices = Array.isArray(selected) ? selected : [selected ?? ''];
+  const classNames = [...new Set(choices.map(value => textValue(value, 60, 'Kelas', false)))];
+  if (!classNames.length || (selected === undefined && body.class_checklist === '1')) {
+    throw new UserError('Centang minimal satu kelas atau pilih Semua kelas.');
+  }
+  if (classNames.length > 1 && (!allowMultiple || classNames.includes(''))) {
+    throw new UserError(!allowMultiple ? 'Pilih satu kelas.' : 'Pilih Semua kelas atau centang kelas yang diinginkan.');
+  }
+  return classNames;
 }
 
 async function saveComponent(db, req, id = null) {
   const name = textValue(req.body.name, 100, 'Nama komponen');
   const weight = mark(req.body.weight, 'Bobot', 0.01);
   const assignment = req.body.assignment_id ? idValue(req.body.assignment_id) : null;
-  const selected = req.body.class_name;
-  const choices = Array.isArray(selected) ? selected : [selected ?? ''];
-  const classNames = [...new Set(choices.map(value => textValue(value, 60, 'Kelas', false)))];
-  if (!classNames.length || (selected === undefined && req.body.class_checklist === '1')) {
-    throw new UserError('Centang minimal satu kelas atau pilih Semua kelas.');
-  }
-  if (classNames.length > 1 && (id || classNames.includes(''))) {
-    throw new UserError(id ? 'Pilih satu kelas untuk komponen ini.' : 'Pilih Semua kelas atau centang kelas yang diinginkan.');
-  }
+  const classNames = chooseClasses(req.body, !id);
   if (req.body.assignment_id && !assignment) throw new UserError('Tugas terhubung tidak valid.');
   await transaction(db, async conn => {
     await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
@@ -437,37 +441,65 @@ export function adminRoutes(db, drive, cleanup) {
   }));
   router.post('/siswa/:id/hapus', findId, csrf, form('/admin/siswa', remove('student')));
 
+  const assignmentGroupKey = `CASE WHEN a.class_name IS NULL THEN CAST(a.id AS CHAR)
+    ELSE SHA2(JSON_ARRAY(a.title, a.description, a.due_at, a.submission_mode, a.published), 256) END`;
+
   async function showAssignments(req, res) {
     const scope = req.selectedClass;
     const q = filter(req);
     const page = pageNumber(req);
-    const [assignments, [edit]] = await Promise.all([
-      rows(db, `SELECT a.*, (SELECT COUNT(*) FROM submissions s JOIN students st ON st.id = s.student_id
-        WHERE s.assignment_id = a.id AND (? = '' OR st.class_name = ?)) AS submission_count
-        FROM assignments a WHERE (? = '' OR a.class_name IS NULL OR a.class_name = ?)
-        AND (? = '' OR LOCATE(?, a.title) OR LOCATE(?, COALESCE(a.class_name, 'Semua kelas')))
-        ORDER BY a.id DESC LIMIT ${pageSize + 1} OFFSET ?`,
+    const [members, [edit]] = await Promise.all([
+      rows(db, `SELECT grouped.group_key, a.id, a.title, a.class_name, a.due_at, a.submission_mode, a.published,
+        (SELECT COUNT(*) FROM submissions s JOIN students st ON st.id = s.student_id
+          WHERE s.assignment_id = a.id AND (a.class_name IS NOT NULL OR ? = '' OR st.class_name = ?)) AS submission_count
+        FROM assignments a
+        JOIN (
+          SELECT ${assignmentGroupKey} AS group_key, MAX(a.id) AS newest_id
+          FROM assignments a WHERE (? = '' OR a.class_name IS NULL OR a.class_name = ?)
+            AND (? = '' OR LOCATE(?, a.title) OR LOCATE(?, COALESCE(a.class_name, 'Semua kelas')))
+          GROUP BY group_key
+          ORDER BY newest_id DESC LIMIT ${pageSize + 1} OFFSET ?
+        ) grouped ON grouped.group_key = ${assignmentGroupKey}
+        ORDER BY grouped.newest_id DESC, a.class_name, a.id DESC`,
       [scope, scope, scope, scope, q, q, q, pageOffset(page)]),
       req.recordId ? rows(db, 'SELECT * FROM assignments WHERE id = ?', [req.recordId]) : []
     ]);
     if (req.recordId && !edit) return missing(res);
-    const { items, nextPage } = pageResult(assignments, page);
+    const groups = [...Map.groupBy(members, item => item.group_key).values()];
+    const { items, nextPage } = pageResult(groups, page);
+    const assignments = items.map(group => ({
+      ...group[0],
+      classCount: new Set(group.map(item => item.class_name)).size,
+      submission_count: group.reduce((total, item) => total + Number(item.submission_count), 0),
+      members: group
+    }));
     res.render('admin-assignments', {
-      title: 'Kelola tugas', edit, assignments: items, q, page, nextPage, classes: res.locals.classOptions, dateInput
+      title: 'Kelola tugas', edit, assignments, q, page, nextPage, dateInput,
+      openGroup: idValue(req.query.kelola)
     });
   }
 
   router.get('/tugas', showAssignments);
   router.get('/tugas/:id', findId, showAssignments);
   router.post('/tugas', csrf, form('/admin/tugas', async req => {
-    await rows(db, `INSERT INTO assignments (title, description, class_name, due_at, submission_mode, published)
-      VALUES (?, ?, ?, ?, ?, ?)`, assignmentValues(req.body));
-    return 'Tugas ditambahkan.';
+    const values = assignmentValues(req.body);
+    const classNames = chooseClasses(req.body);
+    if (req.body.class_checklist === '1' || classNames.length > 1) {
+      const known = new Set((await rows(db, 'SELECT DISTINCT class_name FROM students')).map(item => item.class_name));
+      for (const className of classNames) {
+        if (className && !known.has(className)) throw new UserError(`Kelas ${className} tidak ditemukan di data siswa.`);
+      }
+    }
+    const placeholders = classNames.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+    await rows(db, `INSERT INTO assignments (title, description, due_at, submission_mode, published, class_name)
+      VALUES ${placeholders}`, classNames.flatMap(className => [...values, className || null]));
+    return classNames.length > 1 ? `Tugas ditambahkan untuk ${classNames.length} kelas.` : 'Tugas ditambahkan.';
   }, '/admin/tugas?tambah=1'));
   router.post('/tugas/:id', findId, csrf, form('/admin/tugas', async req => {
-    const result = await rows(db, `UPDATE assignments SET title = ?, description = ?, class_name = ?,
-      due_at = ?, submission_mode = ?, published = ? WHERE id = ?`,
-    [...assignmentValues(req.body), req.recordId]);
+    const [className] = chooseClasses(req.body, false);
+    const result = await rows(db, `UPDATE assignments SET title = ?, description = ?, due_at = ?,
+      submission_mode = ?, published = ?, class_name = ? WHERE id = ?`,
+    [...assignmentValues(req.body), className || null, req.recordId]);
     if (!result.affectedRows) throw new UserError('Tugas tidak ditemukan.');
     return 'Tugas diperbarui.';
   }, req => `/admin/tugas/${req.recordId}`));

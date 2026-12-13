@@ -1352,18 +1352,18 @@ body.auth-shell { background: var(--surface); }
 .mode-option strong { display: block; font-size: .9rem; color: var(--ink); }
 .mode-option small { display: block; margin-top: .15rem; font-size: .81rem; font-weight: 450; color: var(--muted); line-height: 1.4; }
 
-.component-class-choices { min-width: 0; }
-.component-class-options {
+.class-checklist { min-width: 0; }
+.class-checklist-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   gap: .5rem;
 }
-.component-class-choices .check:has(input:checked) {
+.class-checklist .check:has(input:checked) {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
-.component-class-choices input[type="checkbox"] { flex: none; }
-.component-class-choices .check span { min-width: 0; overflow-wrap: anywhere; }
+.class-checklist input[type="checkbox"] { flex: none; }
+.class-checklist .check span { min-width: 0; overflow-wrap: anywhere; }
 
 .submission-mode-hint {
   display: inline-flex;
@@ -1811,6 +1811,19 @@ td small, th small {
   text-decoration: none;
 }
 .count-pill:hover { background: #dceaff; }
+
+.assignment-group-list { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.assignment-group-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.assignment-group-list strong, dialog[id^="assignment-classes-"] h2 { overflow-wrap: anywhere; }
+.assignment-group-list small { color: var(--muted); }
 
 .mini-meter {
   display: flex;

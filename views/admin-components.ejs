@@ -20,24 +20,7 @@
           </select>
         </label>
       <% } else { %>
-        <input type="hidden" name="class_checklist" value="1">
-        <fieldset class="mode-choices component-class-choices" data-component-classes>
-          <legend>Berlaku untuk</legend>
-          <label class="check">
-            <input type="checkbox" name="class_name" value="" <%= selectedClass ? '' : 'checked' %>>
-            <span>Semua kelas</span>
-          </label>
-          <% if (classOptions.length) { %>
-            <div class="component-class-options">
-              <% for (const item of classOptions) { %>
-                <label class="check">
-                  <input type="checkbox" name="class_name" value="<%= item.class_name %>" <%= selectedClass === item.class_name ? 'checked' : '' %>>
-                  <span><%= item.class_name %></span>
-                </label>
-              <% } %>
-            </div>
-          <% } %>
-        </fieldset>
+        <%- include('partials/class-checklist', { legend: 'Berlaku untuk' }) %>
       <% } %>
       <label>Tautkan tugas (opsional)
         <select name="assignment_id">

@@ -1,0 +1,8 @@
+<div class="actions row-actions">
+  <a class="action-chip table-action" href="/admin/tugas/<%= assignment.id %>" aria-label="Ubah tugas" title="Ubah tugas">
+    <%- include('action-icon', { icon: 'edit' }) %>
+  </a>
+  <%- include('delete-button', { deleteLabel: 'Hapus tugas', deletePath: '/admin/tugas/' + assignment.id + '/hapus',
+    deleteMessage: 'Hapus ' + assignment.title + (assignment.class_name ? ' untuk kelas ' + assignment.class_name : '') +
+      '? Pengumpulan tugas ini ikut dihapus. Tautan tugas dari komponen nilai dilepas.' }) %>
+</div>
