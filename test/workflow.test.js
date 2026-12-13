@@ -1004,6 +1004,40 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const gradeScopedRows = await readSheet(Buffer.from(await gradeScopedTemplate.arrayBuffer()), 'Nilai Siswa');
   assert.deepEqual(gradeScopedRows.map(row => row[0]).filter(nisn => /^000008040/.test(nisn)).sort(), ['0000080402', '0000080403']);
 
+  await rows(db, `INSERT INTO students (nisn, name, class_name) VALUES
+    ('0000080405', 'Siswa XII-9 Belum', 'XII-9'), ('0000080406', 'Siswa XII-10 Belum', 'XII-10')`);
+  await rows(db, `INSERT INTO assignments (title, description, class_name, published) VALUES
+    ('Projek Pengumpulan Ganda', 'Instruksi sama', 'XII-9', 1),
+    ('Projek Pengumpulan Ganda', 'Instruksi sama', 'XII-9', 1),
+    ('Projek Pengumpulan Ganda', 'Instruksi sama', 'XII-10', 1),
+    ('Projek Pengumpulan Ganda', 'Instruksi berbeda', 'XII-10', 1)`);
+  const duplicates = await rows(db, `SELECT id FROM assignments WHERE title = 'Projek Pengumpulan Ganda'
+    AND class_name = 'XII-9' ORDER BY id`);
+  const [sibling] = await rows(db, `SELECT id FROM assignments WHERE title = 'Projek Pengumpulan Ganda'
+    AND class_name = 'XII-10' AND description = 'Instruksi sama'`);
+  await rows(db, `INSERT INTO submissions (assignment_id, student_id, note, submitted_at)
+    SELECT ?, id, 'Jawaban di entri awal', UTC_TIMESTAMP() FROM students WHERE nisn = '0000080404'
+    UNION ALL SELECT ?, id, 'Jawaban di kelas lama', UTC_TIMESTAMP() FROM students WHERE nisn = '0000080404'`,
+  [duplicates[0].id, sibling.id]);
+  const duplicatePath = '/admin/pengumpulan?kelas=XII-9&tugas=' + duplicates[0].id;
+  const duplicatePage = await admin.page(duplicatePath);
+  const taskFilter = duplicatePage.match(/<select name="tugas"[^>]*>[\s\S]*?<\/select>/)?.[0];
+  assert.ok(taskFilter);
+  assert.equal((taskFilter.match(/Projek Pengumpulan Ganda/g) ?? []).length, 1);
+  assert.match(taskFilter, new RegExp(`<option value="${duplicates[1].id}" selected>Projek Pengumpulan Ganda`));
+  assert.match(duplicatePage, /<progress class="submission-progress-bar" max="2" value="1"/);
+  assert.match(duplicatePage, /Jawaban di entri awal/);
+  assert.match(duplicatePage, /Jawaban di kelas lama/);
+  const gradeDuplicatePage = await admin.page(`/admin/pengumpulan?kelas=rombel-XII&tugas=${duplicates[0].id}`);
+  assert.match(gradeDuplicatePage, /<progress class="submission-progress-bar" max="3" value="1"/);
+  const gradeTaskFilter = gradeDuplicatePage.match(/<select name="tugas"[^>]*>[\s\S]*?<\/select>/)?.[0];
+  assert.equal((gradeTaskFilter?.match(/Projek Pengumpulan Ganda/g) ?? []).length, 2);
+  const duplicateMissing = await admin.page(duplicatePath + '&status=belum');
+  assert.equal((duplicateMissing.match(/<strong>Siswa XII-9 Belum<\/strong>/g) ?? []).length, 1);
+  assert.doesNotMatch(duplicateMissing, /0000080404/);
+  const duplicateCopy = await admin.request(duplicatePath + '&status=belum&format=wa', undefined, 'text/plain', true);
+  assert.match(await duplicateCopy.text(), /\n1\. Siswa XII-9 Belum$/);
+
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');
   assert.equal((await otherStudent.request('/siswa')).status, 200);

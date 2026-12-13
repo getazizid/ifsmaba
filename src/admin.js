@@ -267,11 +267,6 @@ const submissionsSelect = `SELECT s.id, s.note, s.drive_id, s.image_type, s.subm
   a.title, a.id AS assignment_id FROM submissions s
   JOIN students st ON st.id = s.student_id JOIN assignments a ON a.id = s.assignment_id`;
 
-const submissionTargets = `FROM students st
-  JOIN assignments a ON a.published = 1 AND (a.class_name IS NULL OR a.class_name = st.class_name)
-  LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = st.id
-  WHERE st.active = 1 AND (? IS NULL OR a.id = ?)`;
-
 async function submissionImages(db, submission) {
   const items = await rows(db, `SELECT id, drive_id, image_type FROM submission_images
     WHERE submission_id = ? ORDER BY sort_order, id`, [submission.id]);
@@ -612,27 +607,56 @@ export function adminRoutes(db, drive, cleanup) {
     const scope = req.classScope.classNames;
     const studentScope = classCondition('st.class_name', scope);
     const assignmentScope = classCondition('a.class_name', scope);
-    const assignment = idValue(req.query.tugas);
+    const requestedId = idValue(req.query.tugas);
     const missingOnly = req.query.status === 'belum';
-    const scopedTargets = `${submissionTargets} AND ${studentScope.sql}`;
-    const targetParams = [assignment, assignment, ...studentScope.params];
+    const allowedAssignment = `(a.class_name IS NULL OR ${assignmentScope.sql})`;
+    const assignmentRows = await rows(db, `SELECT a.id, a.title, a.published, a.class_name,
+      ${assignmentGroupKey} AS group_key, ${allowedAssignment} AS applicable
+      FROM assignments a WHERE ${allowedAssignment} OR a.id = ?
+      OR EXISTS (SELECT 1 FROM submissions s JOIN students st ON st.id = s.student_id
+        WHERE s.assignment_id = a.id AND ${studentScope.sql}) ORDER BY a.id DESC`,
+    [...assignmentScope.params, ...assignmentScope.params, requestedId, ...studentScope.params]);
+    const groups = Map.groupBy(assignmentRows, task => task.group_key);
+    const assignments = [...groups.values()].map(group => group.find(task => task.applicable) ?? group[0]);
+    for (const namesakes of Map.groupBy(assignments, task => task.title).values()) {
+      if (namesakes.length < 2) continue;
+      for (const siblings of Map.groupBy(namesakes, task => task.class_name).values()) {
+        for (const task of siblings) {
+          task.label = `${task.title} · ${task.class_name || 'Semua kelas'}${siblings.length > 1 ? ` #${task.id}` : ''}`;
+        }
+      }
+    }
+    const requestedTask = assignmentRows.find(task => task.id === requestedId);
+    const selectedTask = assignments.find(task => task.group_key === requestedTask?.group_key);
+    const assignment = selectedTask?.id ?? requestedId;
+    const assignmentFilter = assignment ? `${assignmentGroupKey} = ?` : '1 = 1';
+    const assignmentParams = assignment ? [selectedTask?.group_key ?? null] : [];
+    const scopedTargets = `FROM students st
+      JOIN assignments a ON a.published = 1 AND (a.class_name IS NULL OR a.class_name = st.class_name)
+      LEFT JOIN (
+        SELECT DISTINCT s.student_id, ${assignmentGroupKey} AS group_key
+        FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN students st ON st.id = s.student_id
+        WHERE ${studentScope.sql} AND ${assignmentFilter}
+      ) submitted ON submitted.student_id = st.id AND submitted.group_key = ${assignmentGroupKey}
+      WHERE st.active = 1 AND ${studentScope.sql} AND ${assignmentFilter}`;
+    const targetParams = [...studentScope.params, ...assignmentParams, ...studentScope.params, ...assignmentParams];
     if (missingOnly && req.query.format === 'wa') {
       res.type('text');
       if (!assignment) return res.status(400).send('Pilih tugas terlebih dahulu.');
       const pending = await rows(db,
-        `SELECT st.name, st.class_name, a.title ${scopedTargets}
-          AND s.id IS NULL ORDER BY st.class_name, st.name, st.nisn`, targetParams);
+        `SELECT DISTINCT st.id, st.name, st.class_name, st.nisn ${scopedTargets}
+          AND submitted.student_id IS NULL ORDER BY st.class_name, st.name, st.nisn`, targetParams);
       if (!pending.length) return res.send('Tidak ada siswa yang belum mengumpulkan untuk filter ini.');
 
       const singleLine = value => value.replace(/\s+/g, ' ').trim();
-      const groups = Map.groupBy(pending, student => student.class_name);
-      const list = [...groups].map(([className, students]) => [
+      const classes = Map.groupBy(pending, student => student.class_name);
+      const list = [...classes].map(([className, students]) => [
         `Kelas ${singleLine(className)}`,
         ...students.map((student, index) => `${index + 1}. ${singleLine(student.name)}`)
       ].join('\n'));
       return res.send([
         'Siswa belum mengumpulkan',
-        `Tugas: ${singleLine(pending[0].title)}`,
+        `Tugas: ${singleLine(selectedTask.title)}`,
         `Update: ${formatDate(new Date())}`,
         '',
         list.join('\n\n')
@@ -643,36 +667,36 @@ export function adminRoutes(db, drive, cleanup) {
     const page = pageNumber(req);
     const offset = pageOffset(page);
     const tableState = tableOptions(req, missingOnly ? 'missing' : 'submissions', '/admin/pengumpulan');
+    if (assignment) tableState.context.set('tugas', String(assignment));
     const submissionList = missingOnly ? [] : tableRows(db, tableState,
-      `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND ${studentScope.sql}
+      `${submissionsSelect} WHERE ${assignmentFilter} AND ${studentScope.sql}
         AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, a.title))`,
-      [assignment, assignment, ...studentScope.params, q, q, q, q], { fallback: 't.id DESC', limit: pageSize + 1, offset });
+      [...assignmentParams, ...studentScope.params, q, q, q, q], { fallback: 't.id DESC', limit: pageSize + 1, offset });
     const missingList = missingOnly && assignment ? tableRows(db, tableState,
-      `SELECT st.id, st.nisn, st.name, st.class_name ${scopedTargets}
-        AND s.id IS NULL AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn))`,
+      `SELECT DISTINCT st.id, st.nisn, st.name, st.class_name ${scopedTargets}
+        AND submitted.student_id IS NULL AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn))`,
       [...targetParams, q, q, q], { fallback: 't.class_name, t.name, t.nisn', limit: pageSize + 1, offset }) : [];
-    const [submissions, missingStudents, assignments, students, progressByClass] = await Promise.all([
+    const [submissions, missingStudents, students, progressByClass] = await Promise.all([
       submissionList,
       missingList,
-      rows(db, `SELECT a.id, a.title, a.published, a.class_name FROM assignments a
-        WHERE a.class_name IS NULL OR ${assignmentScope.sql} OR a.id = ?
-        OR EXISTS (SELECT 1 FROM submissions s JOIN students st ON st.id = s.student_id
-          WHERE s.assignment_id = a.id AND ${studentScope.sql}) ORDER BY a.id DESC`,
-      [...assignmentScope.params, assignment, ...studentScope.params]),
       missingOnly ? [] : rows(db, `SELECT st.id, st.nisn, st.name FROM students st
         WHERE ${studentScope.sql} ORDER BY st.name, st.nisn`, studentScope.params),
-      rows(db, `SELECT st.class_name, COUNT(*) AS target, COUNT(s.id) AS collected ${scopedTargets}
+      rows(db, `SELECT st.class_name, COUNT(DISTINCT st.id, ${assignmentGroupKey}) AS target,
+        COUNT(DISTINCT submitted.student_id, submitted.group_key) AS collected ${scopedTargets}
         GROUP BY st.class_name ORDER BY st.class_name`, targetParams)
     ]);
     const progress = progressByClass.reduce((summary, item) => ({
       target: summary.target + Number(item.target),
       collected: summary.collected + Number(item.collected)
     }), { target: 0, collected: 0 });
+    const formAssignments = [...groups.values()].flatMap(group =>
+      [...Map.groupBy(group.filter(task => task.applicable), task => task.class_name).values()]
+        .map(([task]) => ({ ...task, label: `${task.title} · ${task.class_name || 'Semua kelas'}` })));
     res.render('admin-submissions', {
-      title: 'Pengumpulan', submissions: submissions.slice(0, pageSize), assignments, students, assignment, q, page,
+      title: 'Pengumpulan', submissions: submissions.slice(0, pageSize), assignments, formAssignments, students, assignment, q, page,
       missingOnly, missingStudents: missingStudents.slice(0, pageSize),
       nextPage: (missingOnly ? missingStudents : submissions).length > pageSize, progress, progressByClass,
-      selectedTask: assignments.find(task => task.id === assignment), tableState
+      selectedTask, tableState
     });
   });
   router.get('/pengumpulan/:id', findId, async (req, res) => {

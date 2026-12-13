@@ -10,12 +10,11 @@
    missingFilters.set('status', 'belum');
    const resetFilters = new URLSearchParams({ kelas: selectedClass });
    if (missingOnly) resetFilters.set('status', 'belum');
-   const scopedClasses = typeof classScope === 'undefined' ? (selectedClass ? [selectedClass] : null) : classScope.classNames;
-   const formAssignments = assignments.filter(item => !scopedClasses || !item.class_name || scopedClasses.includes(item.class_name));
-   const canAdd = !missingOnly && students.length > 0 && formAssignments.length > 0;
+   const availableAssignments = typeof formAssignments === 'undefined' ? assignments : formAssignments;
+   const canAdd = !missingOnly && students.length > 0 && availableAssignments.length > 0;
    const canCopy = missingOnly && assignment && progress.target > progress.collected; %>
 <% if (canAdd) { %>
-  <%- include('partials/submission-form', { assignments: formAssignments, edit: null, modalOpen: addOpen, closeHref: '/admin/pengumpulan' }) %>
+  <%- include('partials/submission-form', { assignments: availableAssignments, edit: null, modalOpen: addOpen, closeHref: '/admin/pengumpulan' }) %>
 <% } %>
 <section class="panel submissions-panel">
   <header class="section-heading">
@@ -58,7 +57,7 @@
           <option value="<%= assignment %>" selected>Tugas tidak ditemukan</option>
         <% } %>
         <% for (const item of assignments) { %>
-          <option value="<%= item.id %>" <%= item.id === assignment ? 'selected' : '' %>><%= item.title %><%= item.published ? '' : ' (Draf)' %></option>
+          <option value="<%= item.id %>" <%= item.id === assignment ? 'selected' : '' %>><%= item.label || item.title %><%= item.published ? '' : ' (Draf)' %></option>
         <% } %>
       </select>
     </label>

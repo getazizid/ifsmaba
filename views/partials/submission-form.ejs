@@ -16,7 +16,7 @@
       <select name="assignment_id" required>
         <option value="">Pilih tugas</option>
         <% for (const item of assignments) { %>
-          <option value="<%= item.id %>" <%= (edit?.assignment_id ?? assignment) === item.id ? 'selected' : '' %>><%= item.title %></option>
+          <option value="<%= item.id %>" <%= (edit?.assignment_id ?? assignment) === item.id ? 'selected' : '' %>><%= item.label || item.title %></option>
         <% } %>
       </select>
     </label>
