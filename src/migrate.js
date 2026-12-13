@@ -1,3 +1,22 @@
+import { rows } from './db.js';
+
+export async function ensureLearningJournals(db) {
+  try {
+    await rows(db, 'SELECT id FROM learning_journals LIMIT 0');
+  } catch (error) {
+    if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+    await rows(db, `CREATE TABLE IF NOT EXISTS learning_journals (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      lesson_date DATE NOT NULL,
+      class_name VARCHAR(60) NOT NULL,
+      topic VARCHAR(150) NOT NULL,
+      activities TEXT NOT NULL,
+      follow_up TEXT NOT NULL,
+      INDEX journal_class_date (class_name, lesson_date, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  }
+}
+
 export async function migrateStudentPasswords(connection) {
   const [columns] = await connection.query("SHOW COLUMNS FROM students LIKE 'password_hash'");
   if (!columns.length) await connection.query('ALTER TABLE students ADD password_hash VARCHAR(255) DEFAULT NULL');

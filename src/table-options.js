@@ -46,6 +46,10 @@ const schemas = {
     tanggal: submittedAt
   },
   missing: { nama, nisn, kelas },
+  journals: {
+    tanggal: column('Tanggal', 't.lesson_date'), kelas,
+    materi: column('Materi', 't.topic')
+  },
   components: {
     komponen: column('Komponen', 't.name'),
     kelas: column('Kelas', 't.class_name', { text: "COALESCE(NULLIF(t.class_name, ''), 'Semua kelas')" }),
@@ -66,7 +70,7 @@ const schemas = {
     data: column('Nama atau judul', 't.label'),
     rincian: column('Rincian', 't.detail'),
     jenis: column('Jenis data', 't.kind', {
-      text: "CASE t.kind WHEN 'assignment' THEN 'Tugas' WHEN 'student' THEN 'Siswa' WHEN 'submission' THEN 'Pengumpulan' WHEN 'component' THEN 'Komponen nilai' ELSE 'Nilai' END"
+      text: "CASE t.kind WHEN 'assignment' THEN 'Tugas' WHEN 'student' THEN 'Siswa' WHEN 'submission' THEN 'Pengumpulan' WHEN 'journal' THEN 'Jurnal pembelajaran' WHEN 'component' THEN 'Komponen nilai' ELSE 'Nilai' END"
     }),
     tanggal: column('Waktu dihapus', 't.deleted_at', {
       text: "DATE_FORMAT(DATE_ADD(t.deleted_at, INTERVAL 7 HOUR), '%Y-%m-%d %H:%i')"

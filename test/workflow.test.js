@@ -11,7 +11,8 @@ import { createApp } from '../src/app.js';
 import { makePool, rows } from '../src/db.js';
 import { dateInput, gradeSummary, hashPassword, mark, parseDate, UserError } from '../src/domain.js';
 import { imageType, makeDrive } from '../src/drive.js';
-import { migrateAssignmentSubmissionMode, migrateScoreNotes, migrateStudentGender, migrateStudentPasswords, migrateSubmissionImages } from '../src/migrate.js';
+import { ensureLearningJournals, migrateAssignmentSubmissionMode, migrateScoreNotes,
+  migrateStudentGender, migrateStudentPasswords, migrateSubmissionImages } from '../src/migrate.js';
 import { xlsxMime } from '../src/student-workbook.js';
 import { ensureTrashTable } from '../src/trash.js';
 
@@ -137,6 +138,8 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   await migrateSubmissionImages(setup);
   await ensureTrashTable(setup);
   await ensureTrashTable(setup);
+  await ensureLearningJournals(setup);
+  await ensureLearningJournals(setup);
   db = makePool({ ...connection, database: schemaName });
   const password = 'kata-sandi-admin-uji';
   await rows(db, 'INSERT INTO admins (username, password_hash) VALUES (?, ?)', ['admin', await hashPassword(password)]);
@@ -195,7 +198,9 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.equal(await admin.post('/admin/masuk', { username: 'admin', password }), '/admin');
   const adminMarkup = await admin.page('/admin');
   const sidebarMarkup = adminMarkup.match(/<aside class="sidebar"[\s\S]*?<\/aside>/)[0];
-  assert.equal([...sidebarMarkup.matchAll(/<svg class="menu-icon"/g)].length, 8);
+  const sidebarLinks = [...sidebarMarkup.matchAll(/<a class="nav-tone-[^"]+"[\s\S]*?<\/a>/g)];
+  assert.ok(sidebarLinks.length >= 8);
+  for (const [link] of sidebarLinks) assert.match(link, /<svg class="menu-icon"/);
   assert.match(sidebarMarkup, /href="\/admin\/sampah"/);
   assert.match(await admin.page('/admin/siswa?kelas='), /<dialog[^>]+id="student-form"/);
   assert.match(await admin.page('/admin/siswa?impor=1'), /<dialog[^>]+id="student-import"[^>]+open data-auto-open/);
@@ -1037,6 +1042,35 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.doesNotMatch(duplicateMissing, /0000080404/);
   const duplicateCopy = await admin.request(duplicatePath + '&status=belum&format=wa', undefined, 'text/plain', true);
   assert.match(await duplicateCopy.text(), /\n1\. Siswa XII-9 Belum$/);
+
+  const menu = duplicatePage.match(/<nav aria-label="Menu admin">[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(menu);
+  assert.match(menu, /<details class="nav-group" open>[\s\S]*?<span>Tugas<\/span>[\s\S]*?href="\/admin\/tugas"[\s\S]*?href="\/admin\/pengumpulan" aria-current="page"[\s\S]*?<\/details>[\s\S]*?href="\/admin\/jurnal"/);
+  assert.equal((await student.request('/admin/jurnal')).status, 303);
+  const journal = { lesson_date: '2026-12-13', class_name: 'XII-9', topic: 'Simulasi rangkaian',
+    activities: 'Percobaan rangkaian dan diskusi', follow_up: 'Latihan lanjutan besok' };
+  assert.equal(await admin.post('/admin/jurnal', { ...journal, lesson_date: '2026-02-30' }), '/admin/jurnal?tambah=1');
+  assert.match(await admin.page('/admin/jurnal?tambah=1'), /Tanggal pembelajaran tidak valid/);
+  assert.equal(await admin.post('/admin/jurnal', journal), '/admin/jurnal?kelas=XII-9');
+  const [savedJournal] = await rows(db, 'SELECT id FROM learning_journals WHERE topic = ?', [journal.topic]);
+  const journalPath = '/admin/jurnal/' + savedJournal.id;
+  const journalTable = (await admin.page('/admin/jurnal?kelas=rombel-XII&q=Percobaan&urut=tanggal&arah=desc'))
+    .match(/<table>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(journalTable);
+  assert.match(journalTable, /aria-sort="descending"/);
+  assert.match(journalTable, /Simulasi rangkaian[\s\S]*?13 Desember 2026/);
+  assert.doesNotMatch(await admin.page('/admin/jurnal?kelas=rombel-XI'), /Simulasi rangkaian/);
+  assert.match(await admin.page(journalPath), /Percobaan rangkaian dan diskusi[\s\S]*?Latihan lanjutan besok/);
+  const editor = await admin.page(journalPath + '?ubah=1');
+  assert.match(editor, /name="topic" value="Simulasi rangkaian"/);
+  assert.equal(await admin.post(journalPath, { ...journal, topic: 'Revisi simulasi rangkaian' }), '/admin/jurnal?kelas=XII-9');
+  assert.match(await admin.page(journalPath), /Revisi simulasi rangkaian/);
+  assert.equal(await admin.post(journalPath + '/hapus', {}), '/admin/jurnal');
+  assert.equal((await admin.request(journalPath)).status, 404);
+  const [archivedJournal] = await rows(db, "SELECT id FROM trash_items WHERE kind = 'journal'");
+  assert.match(await admin.page('/admin/sampah?jenis=journal'), /Revisi simulasi rangkaian/);
+  assert.equal(await admin.post(`/admin/sampah/${archivedJournal.id}/pulihkan`, {}), '/admin/sampah');
+  assert.match(await admin.page(journalPath), /13 Desember 2026[\s\S]*?Percobaan rangkaian dan diskusi/);
 
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');

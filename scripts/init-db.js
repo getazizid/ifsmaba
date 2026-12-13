@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import mysql from 'mysql2/promise';
 import { databaseConfig } from '../src/config.js';
-import { migrateAssignmentSubmissionMode, migrateGradeClasses, migrateScoreNotes, migrateStudentGender, migrateStudentPasswords, migrateSubmissionImages } from '../src/migrate.js';
+import { ensureLearningJournals, migrateAssignmentSubmissionMode, migrateGradeClasses, migrateScoreNotes,
+  migrateStudentGender, migrateStudentPasswords, migrateSubmissionImages } from '../src/migrate.js';
 import { ensureTrashTable } from '../src/trash.js';
 
 let connection;
@@ -16,6 +17,7 @@ try {
   await migrateAssignmentSubmissionMode(connection);
   await migrateSubmissionImages(connection);
   await ensureTrashTable(connection);
+  await ensureLearningJournals(connection);
   console.log('Skema MySQL siap.');
 } catch (error) {
   console.error('Inisialisasi MySQL gagal:', error.code || error.message);

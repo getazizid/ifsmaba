@@ -1,0 +1,90 @@
+<%- include('partials/admin-start', { subtitle: 'Catat materi dan kegiatan pembelajaran per kelas.', classQuery: { q } }) %>
+<% const base = '/admin/jurnal'; %>
+<% if (entry) { %>
+  <section class="panel stack">
+    <header class="section-heading">
+      <div>
+        <h2 class="preserve"><%= entry.topic %></h2>
+        <p class="muted"><time datetime="<%= entry.lesson_date.toISOString().slice(0, 10) %>"><%= formatLesson(entry.lesson_date) %></time> · <%= entry.class_name %></p>
+      </div>
+      <div class="actions">
+        <a class="button secondary" href="<%= base %>">Kembali</a>
+        <a class="button primary" href="<%= base %>/<%= entry.id %>?ubah=1">Ubah jurnal</a>
+      </div>
+    </header>
+    <div>
+      <h3>Kegiatan pembelajaran</h3>
+      <p class="preserve"><%= entry.activities %></p>
+    </div>
+    <% if (entry.follow_up) { %>
+      <div>
+        <h3>Catatan dan tindak lanjut</h3>
+        <p class="preserve"><%= entry.follow_up %></p>
+      </div>
+    <% } %>
+  </section>
+<% } else { %>
+  <%- include('partials/modal-start', {
+    modalId: 'journal-form', modalTitle: edit ? 'Ubah jurnal' : 'Tambah jurnal',
+    modalOpen: Boolean(edit || addOpen), closeHref: base
+  }) %>
+    <form action="<%= base %><%= edit ? '/' + edit.id : '' %>" method="post" class="stack">
+      <%- csrfField %>
+      <div class="split">
+        <label>Tanggal
+          <input name="lesson_date" type="date" value="<%= edit ? edit.lesson_date.toISOString().slice(0, 10) : today %>"
+            min="1000-01-01" max="9999-12-31" required>
+        </label>
+        <label>Kelas
+          <input name="class_name" list="journal-classes" value="<%= edit?.class_name || (classScope.classNames?.length === 1 && !classScope.level ? selectedClass : '') %>"
+            maxlength="60" placeholder="Contoh: XII-9" required>
+        </label>
+        <datalist id="journal-classes">
+          <% for (const { class_name } of classOptions) { %><option value="<%= class_name %>"><% } %>
+        </datalist>
+      </div>
+      <label>Materi<input name="topic" value="<%= edit?.topic || '' %>" maxlength="150" required></label>
+      <label>Kegiatan pembelajaran<textarea name="activities" rows="5" maxlength="5000" required><%= edit?.activities || '' %></textarea></label>
+      <label>Catatan dan tindak lanjut (opsional)<textarea name="follow_up" rows="3" maxlength="3000"><%= edit?.follow_up || '' %></textarea></label>
+      <div class="actions modal-actions">
+        <a class="button secondary" href="<%= base %>" data-close-dialog>Batal</a>
+        <button class="button primary" type="submit">Simpan jurnal</button>
+      </div>
+    </form>
+  </dialog>
+  <section class="panel journal-panel">
+    <header class="section-heading">
+      <h2>Daftar jurnal</h2>
+      <a class="button primary" href="<%= base %>?tambah=1" <% if (!edit) { %>data-open-dialog="journal-form"<% } %>>Tambah jurnal</a>
+    </header>
+    <%- include('partials/table-search', { action: base, label: 'Cari jurnal', placeholder: 'Materi, kegiatan, atau kelas' }) %>
+    <%- include('partials/table-options', { empty: !journals.length }) %>
+    <% if (journals.length) { %>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel jurnal pembelajaran">
+        <table>
+          <%- include('partials/table-head', { headers: [['materi', 'Materi'], ['tanggal', 'Tanggal'], ['kelas', 'Kelas'], ['', 'Aksi']] }) %>
+          <tbody>
+            <% for (const [index, item] of journals.entries()) { %>
+              <tr>
+                <td class="table-number"><%= rowOffset + index + 1 %></td>
+                <th class="journal-topic" scope="row"><a href="<%= base %>/<%= item.id %>"><%= item.topic %></a></th>
+                <td class="tabular journal-date"><time datetime="<%= item.lesson_date.toISOString().slice(0, 10) %>"><%= formatLesson(item.lesson_date) %></time></td>
+                <td><span class="badge gray"><%= item.class_name %></span></td>
+                <td><div class="actions row-actions">
+                  <a class="action-chip primary table-action" href="<%= base %>/<%= item.id %>" aria-label="Lihat jurnal" title="Lihat jurnal"><%- include('partials/action-icon', { icon: 'view' }) %></a>
+                  <a class="action-chip table-action" href="<%= base %>/<%= item.id %>?ubah=1" aria-label="Ubah jurnal" title="Ubah jurnal"><%- include('partials/action-icon', { icon: 'edit' }) %></a>
+                  <%- include('partials/delete-button', { deleteLabel: 'Hapus jurnal', deletePath: `${base}/${item.id}/hapus`,
+                    deleteMessage: 'Pindahkan jurnal ' + item.topic + ' (' + item.class_name + ') ke Sampah?' }) %>
+                </div></td>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <p class="empty"><%= q || tableState.term ? 'Tidak ada jurnal yang cocok.' : 'Belum ada jurnal untuk filter kelas ini.' %></p>
+    <% } %>
+    <%- include('partials/pager', { base, query: 'q=' + encodeURIComponent(q) + '&' }) %>
+  </section>
+<% } %>
+<%- include('partials/admin-end') %>

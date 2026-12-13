@@ -6,6 +6,7 @@ export const trashKinds = {
   assignment: { label: 'Tugas', table: 'assignments', key: 'assignment_id' },
   student: { label: 'Siswa', table: 'students', key: 'student_id' },
   submission: { label: 'Pengumpulan', table: 'submissions', key: 'id' },
+  journal: { label: 'Jurnal pembelajaran', table: 'learning_journals', key: 'id' },
   component: { label: 'Komponen nilai', table: 'grade_components', key: 'component_id' },
   score: { label: 'Nilai', table: 'scores', key: 'student_id' }
 };
@@ -13,6 +14,7 @@ export const trashKinds = {
 const restoreColumns = {
   students: ['id', 'nisn', 'name', 'class_name', 'gender', 'active', 'password_hash'],
   assignments: ['id', 'title', 'description', 'class_name', 'due_at', 'submission_mode', 'published'],
+  learning_journals: ['id', 'lesson_date', 'class_name', 'topic', 'activities', 'follow_up'],
   grade_components: ['id', 'name', 'class_name', 'weight', 'assignment_id'],
   submissions: ['id', 'assignment_id', 'student_id', 'note', 'drive_id', 'image_type', 'submitted_at'],
   submission_images: ['id', 'submission_id', 'drive_id', 'image_type', 'sort_order'],
@@ -52,6 +54,7 @@ async function archiveSubmissionRows(conn, payload, key, id) {
 
 async function trashDescription(conn, kind, record) {
   if (kind === 'assignment') return [record.title, record.class_name || 'Semua kelas'];
+  if (kind === 'journal') return [record.topic, record.class_name];
   if (kind === 'student' || kind === 'component') return [record.name, record.class_name || 'Semua kelas'];
   const [student] = await rows(conn, 'SELECT name, class_name FROM students WHERE id = ?', [record.student_id]);
   const [related] = kind === 'submission'
@@ -107,6 +110,7 @@ async function insertArchivedRows(conn, table, records) {
     const group = '(' + columns.map(() => '?').join(', ') + ')';
     const values = batch.flatMap(record => columns.map(column => {
       const value = record[column] ?? null;
+      if (value && column === 'lesson_date') return value.slice(0, 10);
       return value && (column === 'due_at' || column === 'submitted_at') ? new Date(value) : value;
     }));
     await rows(conn, `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${batch.map(() => group).join(', ')}`, values);

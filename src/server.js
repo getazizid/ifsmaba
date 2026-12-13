@@ -4,6 +4,7 @@ import { makePool, rows } from './db.js';
 import { makeDrive } from './drive.js';
 import { driveCleanup } from './drive-cleanup.js';
 import { ensureTrashTable } from './trash.js';
+import { ensureLearningJournals } from './migrate.js';
 
 const config = loadConfig();
 const drive = makeDrive(config.driveUrl, config.driveSecret);
@@ -17,7 +18,8 @@ try {
     rows(db, 'SELECT note FROM scores LIMIT 1'),
     rows(db, 'SELECT submission_mode FROM assignments LIMIT 1'),
     rows(db, 'SELECT 1 FROM submission_images LIMIT 1'),
-    ensureTrashTable(db)
+    ensureTrashTable(db),
+    ensureLearningJournals(db)
   ]);
   const cleanup = driveCleanup(db, drive);
   const timer = setInterval(cleanup, 60_000);

@@ -92,6 +92,19 @@ function assignmentValues(body) {
     parseDate(body.due_at), submissionModeValue(body.submission_mode), Number(body.published === 'on')];
 }
 
+const lessonDay = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' });
+
+function journalValues(body) {
+  const day = body.lesson_date;
+  if (typeof day !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(day)) throw new UserError('Tanggal pembelajaran tidak valid.');
+  const date = new Date(day + 'T00:00:00Z');
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) {
+    throw new UserError('Tanggal pembelajaran tidak valid.');
+  }
+  return [day, textValue(body.class_name, 60, 'Kelas'), textValue(body.topic, 150, 'Materi'),
+    textValue(body.activities, 5000, 'Kegiatan pembelajaran'), textValue(body.follow_up, 3000, 'Catatan dan tindak lanjut', false)];
+}
+
 function chooseClasses(body, allowMultiple = true) {
   const selected = body.class_name;
   const choices = Array.isArray(selected) ? selected : [selected ?? ''];
@@ -408,7 +421,7 @@ export function adminRoutes(db, drive, cleanup) {
   const gradePage = req => `/admin/nilai/${req.recordId}`;
   const gradeEdit = req => `${gradePage(req)}?ubah=${idValue(req.params.componentId) || ''}`;
   const remove = kind => req => transaction(db, async conn => {
-    if (kind !== 'submission') await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
+    if (kind !== 'submission' && kind !== 'journal') await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
     return moveToTrash(conn, kind, req.recordId, {
       allowGlobalAssignment: req.query.cakupan === 'semua' && !req.session.classFilter,
       componentId: idValue(req.params.componentId)
@@ -435,11 +448,13 @@ export function adminRoutes(db, drive, cleanup) {
   router.get('/updates', (req, res) => req.app.locals.live.subscribe(req, res));
   router.use(async (req, res, next) => {
     res.locals.rowOffset = pageOffset(pageNumber(req));
-    const menus = ['/tugas', '/siswa', '/pengumpulan', '/nilai/komponen', '/nilai'];
+    const menus = ['/tugas', '/siswa', '/pengumpulan', '/jurnal', '/nilai/komponen', '/nilai'];
     const menu = menus.find(path => req.path === path || req.path.startsWith(path + '/'));
     res.locals.classMenu = null;
-    if (req.method === 'GET' && menu && (req.path === menu || /^\/(tugas|siswa|nilai\/komponen)\/\d+$/.test(req.path))) {
-      const classes = await rows(db, 'SELECT DISTINCT class_name FROM students ORDER BY class_name');
+    if (req.method === 'GET' && menu && (req.path === menu || /^\/(tugas|siswa|jurnal|nilai\/komponen)\/\d+$/.test(req.path))) {
+      const classes = await rows(db, menu === '/jurnal'
+        ? 'SELECT class_name FROM students UNION SELECT class_name FROM learning_journals ORDER BY class_name'
+        : 'SELECT DISTINCT class_name FROM students ORDER BY class_name');
       const requested = resolveClassScope(req.query.kelas, classes);
       if (requested && req.get('X-Portal-Live') !== '1') req.session.classFilter = requested.value;
       const scope = requested ?? resolveClassScope(req.session.classFilter, classes)
@@ -480,6 +495,47 @@ export function adminRoutes(db, drive, cleanup) {
     ]);
     res.render('admin-dashboard', { title: 'Dashboard', counts, submissions, tableState });
   });
+
+  const journalPath = '/admin/jurnal';
+  const journalList = req => `${journalPath}?${new URLSearchParams({ kelas: String(req.body.class_name).trim() })}`;
+  const journalEdit = req => `${journalPath}/${req.recordId}?ubah=1`;
+
+  async function showJournals(req, res) {
+    const q = filter(req);
+    const title = 'Jurnal pembelajaran';
+    const formatLesson = date => lessonDay.format(date);
+    let entry = null;
+    if (req.recordId) {
+      [entry] = await rows(db, 'SELECT * FROM learning_journals WHERE id = ?', [req.recordId]);
+      if (!entry) return missing(res);
+      if (req.query.ubah !== '1') return res.render('admin-journals', { title, q, entry, edit: null, formatLesson });
+    }
+    const page = pageNumber(req);
+    const tableState = tableOptions(req, 'journals', journalPath);
+    const scope = classCondition('class_name', req.classScope.classNames);
+    const records = await tableRows(db, tableState, `SELECT id, lesson_date, class_name, topic FROM learning_journals
+      WHERE ${scope.sql} AND (? = '' OR LOCATE(?, topic) OR LOCATE(?, class_name)
+        OR LOCATE(?, activities) OR LOCATE(?, follow_up))`, [...scope.params, q, q, q, q, q],
+    { fallback: 't.lesson_date DESC, t.id DESC', limit: pageSize + 1, offset: pageOffset(page) });
+    const { items, nextPage } = pageResult(records, page);
+    res.render('admin-journals', { title, q, entry: null, edit: entry, journals: items, page, nextPage, tableState,
+      formatLesson, today: dateInput(new Date()).slice(0, 10) });
+  }
+
+  router.get('/jurnal', showJournals);
+  router.get('/jurnal/:id', findId, showJournals);
+  router.post('/jurnal', csrf, form(journalList, async req => {
+    await rows(db, `INSERT INTO learning_journals (lesson_date, class_name, topic, activities, follow_up)
+      VALUES (?, ?, ?, ?, ?)`, journalValues(req.body));
+    return 'Jurnal pembelajaran ditambahkan.';
+  }, `${journalPath}?tambah=1`));
+  router.post('/jurnal/:id', findId, csrf, form(journalList, async req => {
+    const result = await rows(db, `UPDATE learning_journals SET lesson_date = ?, class_name = ?, topic = ?,
+      activities = ?, follow_up = ? WHERE id = ?`, [...journalValues(req.body), req.recordId]);
+    if (!result.affectedRows) throw new UserError('Jurnal pembelajaran tidak ditemukan.');
+    return 'Jurnal pembelajaran diperbarui.';
+  }, journalEdit));
+  router.post('/jurnal/:id/hapus', findId, csrf, form(journalPath, remove('journal')));
 
   router.get('/siswa', async (req, res) => {
     res.render('admin-students', { title: 'Data siswa', edit: null, importOpen: req.query.impor === '1', ...await listStudents(db, req) });
