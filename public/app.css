@@ -1609,6 +1609,7 @@ body.auth-shell { background: var(--surface); }
 .nav-tone-mint { --nav-icon-color: #83e4b5; }
 .nav-tone-coral { --nav-icon-color: #ffab91; }
 .nav-tone-cyan { --nav-icon-color: #82e1f1; }
+.nav-tone-teal { --nav-icon-color: #77d9ca; }
 .nav-tone-violet { --nav-icon-color: #c7b0ff; }
 .nav-tone-rose { --nav-icon-color: #ffabd5; }
 .nav-group summary { list-style: none; cursor: pointer; }

@@ -1046,6 +1046,15 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const menu = duplicatePage.match(/<nav aria-label="Menu admin">[\s\S]*?<\/nav>/)?.[0];
   assert.ok(menu);
   assert.match(menu, /<details class="nav-group" open>[\s\S]*?<span>Tugas<\/span>[\s\S]*?href="\/admin\/tugas"[\s\S]*?href="\/admin\/pengumpulan" aria-current="page"[\s\S]*?<\/details>[\s\S]*?href="\/admin\/jurnal"/);
+  for (const [path, active] of [['/admin/nilai', '/admin/nilai'], ['/admin/nilai/2', '/admin/nilai'],
+    ['/admin/nilai/komponen', '/admin/nilai/komponen']]) {
+    const page = await admin.page(path);
+    const group = [...page.matchAll(/<details class="nav-group" open>[\s\S]*?<\/details>/g)]
+      .find(([item]) => item.includes('<span>Nilai</span>'))?.[0];
+    assert.ok(group);
+    assert.deepEqual([...group.matchAll(/href="([^"]+)"/g)].map(([, url]) => url), ['/admin/nilai', '/admin/nilai/komponen']);
+    assert.deepEqual([...group.matchAll(/href="([^"]+)" aria-current="page"/g)].map(([, url]) => url), [active]);
+  }
   assert.equal((await student.request('/admin/jurnal')).status, 303);
   const journal = { lesson_date: '2026-12-13', class_name: 'XII-9', topic: 'Simulasi rangkaian',
     activities: 'Percobaan rangkaian dan diskusi', follow_up: 'Latihan lanjutan besok' };
