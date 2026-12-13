@@ -19,6 +19,7 @@ Portal pengumpulan tugas sekolah berbasis Node.js, Express, dan MySQL. Portal si
 - Komponen umum berlaku untuk semua kelas. Komponen khusus berlaku untuk kelas yang dipilih. Dalam satu kelas, gabungan bobot umum dan bobot khusus maksimal 100%. Rekap mengikuti kelas siswa saat ini. Jalankan `npm run db:init` sebelum memulai versi ini pada instalasi lama agar struktur komponen diperbarui. Komponen lama masuk ke cakupan **Semua kelas**.
 - Nama dan bobot komponen nilai dapat diatur, misalnya UH 1, Tugas 1, dan Presentasi 1. Komponen bisa ditautkan ke tugas agar jawaban dan penilaiannya dapat dibuka bersama.
 - Panel admin menyediakan tambah, baca, ubah, dan hapus untuk siswa, tugas, komponen, pengumpulan, dan nilai. Formulir penambahan dibuka sebagai pop-up. Admin dapat menambahkan pengumpulan secara manual atau mengganti gambar jawaban.
+- Data yang dihapus masuk ke **Sampah** dan dapat dipulihkan oleh admin bersama jawaban atau nilai yang terkait. Foto jawaban tetap tersimpan di Drive. Tabel Sampah dibuat otomatis saat aplikasi dimulai.
 
 Nilai berbobot dihitung dengan rumus `jumlah(nilai × bobot ÷ 100)`. Contoh, UH 1 dengan bobot 75% dan nilai 90 serta Tugas 1 dengan bobot 25% dan nilai 80 menghasilkan 87,5. Kolom kosong berarti belum dinilai dan belum menyumbang poin. Rekap menampilkan bobot yang sudah dinilai agar nilai sementara mudah dibedakan. Total bobot maksimal 100%. Atur total tepat 100% jika seluruh komponen harus mencakup nilai akhir.
 

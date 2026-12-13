@@ -62,7 +62,7 @@
                     <%- include('partials/action-icon', { icon: 'edit' }) %>
                   </a>
                   <%- include('partials/delete-button', { deleteLabel: 'Hapus komponen', deletePath: '/admin/nilai/komponen/' + item.id + '/hapus',
-                    deleteMessage: 'Hapus ' + item.name + '? ' + item.score_count + ' nilai pada komponen ini ikut dihapus.' }) %>
+                    deleteMessage: 'Pindahkan ' + item.name + ' beserta ' + item.score_count + ' nilai ke Sampah?' }) %>
                 </div></td></tr>
             <% } %>
           </tbody>

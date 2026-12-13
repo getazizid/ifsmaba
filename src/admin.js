@@ -2,12 +2,14 @@ import { Router } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import { csrf, failForm, findId, flash, loginLimit, requireRole, signIn } from './app.js';
 import { rows, transaction } from './db.js';
-import { dateInput, formatDate, formatNumber, genderValue, gradeSummary, hashPassword, hundredths, idValue, mark, nisnValue, parseDate,
+import { dateInput, formatDate, genderValue, gradeSummary, hashPassword, idValue, mark, nisnValue, parseDate,
   submissionModeValue, textValue, UserError, verifyPassword } from './domain.js';
 import { imageExtensions, imageType, uploadImageForm } from './drive.js';
 import { queueDriveRemoval } from './drive-cleanup.js';
 import { importStudents, readStudentWorkbook, studentTemplate, uploadStudentWorkbook, xlsxMime } from './student-workbook.js';
 import { gradeTemplateFor, importGrades, readGradeWorkbook, uploadGradeWorkbook } from './grade-workbook.js';
+import { checkComponentRules, componentWeight } from './grade-rules.js';
+import { moveToTrash, restoreFromTrash, trashKinds } from './trash.js';
 
 const missing = res => res.status(404).render('error', {
   title: 'Data tidak ditemukan', message: 'Data tersebut tidak tersedia.'
@@ -200,7 +202,7 @@ async function saveAssignmentEdit(db, req) {
       if (protectedTask) {
         throw new UserError(`Tetap pilih kelas ${protectedTask.class_name} karena sudah memiliki jawaban atau komponen nilai terkait.`);
       }
-      await rows(conn, `DELETE FROM assignments WHERE id IN (${placeholders})`, ids);
+      for (const id of ids) await moveToTrash(conn, 'assignment', id);
     }
 
     const kept = targets.filter(item => selected.has(item.class_name)).map(item => item.id);
@@ -235,26 +237,11 @@ async function saveComponent(db, req, id = null) {
         throw new UserError('Kelas komponen tidak bisa diubah setelah nilai diisi.');
       }
     }
-    const extraWeight = hundredths(weight);
     for (const className of classNames) {
-      const scope = className ? ` untuk kelas ${className}` : '';
       if (className && !(await rows(conn, 'SELECT id FROM students WHERE class_name = ? LIMIT 1', [className])).length) {
         throw new UserError(`Kelas ${className} tidak ditemukan di data siswa.`);
       }
-      const used = await componentWeight(conn, className, id);
-      if (used + extraWeight > 10000) {
-        const remaining = (10000 - used) / 100;
-        throw new UserError(`Total bobot maksimal 100%. Bobot yang tersedia${scope} ${formatNumber(remaining)}%.`);
-      }
-      if (assignment) {
-        const [exists] = await rows(conn, "SELECT id FROM assignments WHERE id = ? AND (class_name IS NULL OR class_name = ? OR ? = '')",
-          [assignment, className, className]);
-        if (!exists) throw new UserError(`Tugas terhubung tidak ditemukan${scope}.`);
-        const [overlap] = await rows(conn, `SELECT id FROM grade_components WHERE assignment_id = ?
-          AND (class_name = '' OR ? = '' OR class_name = ?) AND (? IS NULL OR id <> ?) LIMIT 1`,
-        [assignment, className, className, id, id]);
-        if (overlap) throw new UserError(`Tugas ini sudah terhubung ke komponen${scope || ' untuk kelas tersebut'}.`);
-      }
+      await checkComponentRules(conn, { className, weight, assignment, exclude: id });
     }
     if (id) {
       const result = await rows(conn, 'UPDATE grade_components SET name = ?, weight = ?, assignment_id = ?, class_name = ? WHERE id = ?',
@@ -268,14 +255,6 @@ async function saveComponent(db, req, id = null) {
   });
   if (id) return 'Komponen diperbarui.';
   return classNames.length > 1 ? `Komponen ditambahkan untuk ${classNames.length} kelas.` : 'Komponen ditambahkan.';
-}
-
-async function componentWeight(db, className, exclude = null) {
-  const totals = await rows(db, `SELECT class_name, SUM(weight) AS weight FROM grade_components
-    WHERE (? = '' OR class_name IN ('', ?)) AND (? IS NULL OR id <> ?) GROUP BY class_name`,
-  [className, className, exclude, exclude]);
-  const common = hundredths(totals.find(item => item.class_name === '')?.weight ?? 0);
-  return common + Math.max(0, ...totals.filter(item => item.class_name !== '').map(item => hundredths(item.weight)));
 }
 
 const submissionsSelect = `SELECT s.id, s.note, s.drive_id, s.image_type, s.submitted_at,
@@ -297,38 +276,6 @@ async function submissionImages(db, submission) {
     return [{ id: null, drive_id: submission.drive_id, image_type: submission.image_type }];
   }
   return [];
-}
-
-async function deleteRecord(db, id, entity, allowGlobalAssignment = false) {
-  const tables = {
-    student: { table: 'students', field: 'student_id', label: 'Siswa' },
-    assignment: { table: 'assignments', field: 'assignment_id', label: 'Tugas' },
-    submission: { table: 'submissions', field: 'id', label: 'Pengumpulan' }
-  };
-  const { table, field, label } = tables[entity];
-  return transaction(db, async conn => {
-    if (entity !== 'submission') await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
-    const columns = entity === 'assignment' ? 'id, class_name' : 'id';
-    const [record] = await rows(conn, `SELECT ${columns} FROM ${table} WHERE id = ? FOR UPDATE`, [id]);
-    if (!record) throw new UserError(`${label} tidak ditemukan.`);
-    if (entity === 'assignment' && record.class_name === null && !allowGlobalAssignment) {
-      throw new UserError('Tugas ini berlaku untuk semua kelas. Buka filter Semua kelas untuk menghapusnya.');
-    }
-    const files = await rows(conn, `SELECT drive_id FROM submissions WHERE ${field} = ? FOR UPDATE`, [id]);
-    const extraFiles = entity === 'submission'
-      ? await rows(conn, 'SELECT drive_id FROM submission_images WHERE submission_id = ? FOR UPDATE', [id])
-      : await rows(conn, `SELECT si.drive_id FROM submission_images si
-          JOIN submissions s ON s.id = si.submission_id WHERE s.${field} = ? FOR UPDATE`, [id]);
-    const driveIds = new Set([...files, ...extraFiles].map(row => row.drive_id).filter(Boolean));
-    for (const driveId of driveIds) await queueDriveRemoval(conn, driveId);
-    await rows(conn, `DELETE FROM submissions WHERE ${field} = ?`, [id]);
-    if (entity === 'student') await rows(conn, 'DELETE FROM scores WHERE student_id = ?', [id]);
-    if (entity === 'assignment') {
-      await rows(conn, 'UPDATE grade_components SET assignment_id = NULL WHERE assignment_id = ?', [id]);
-    }
-    if (entity !== 'submission') await rows(conn, `DELETE FROM ${table} WHERE id = ?`, [id]);
-    return `${label} dihapus.`;
-  });
 }
 
 async function saveSubmission(db, drive, req, id) {
@@ -461,12 +408,13 @@ export function adminRoutes(db, drive, cleanup) {
   const submissionEdit = req => `/admin/pengumpulan/${req.recordId}?ubah=1`;
   const gradePage = req => `/admin/nilai/${req.recordId}`;
   const gradeEdit = req => `${gradePage(req)}?ubah=${idValue(req.params.componentId) || ''}`;
-  const remove = entity => async req => {
-    const message = await deleteRecord(db, req.recordId, entity,
-      req.query.cakupan === 'semua' && !req.session.classFilter);
-    void cleanup();
-    return message;
-  };
+  const remove = kind => req => transaction(db, async conn => {
+    if (kind !== 'submission') await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
+    return moveToTrash(conn, kind, req.recordId, {
+      allowGlobalAssignment: req.query.cakupan === 'semua' && !req.session.classFilter,
+      componentId: idValue(req.params.componentId)
+    });
+  });
   router.get('/masuk', (req, res) => {
     if (req.session.user?.role === 'admin') return res.redirect('/admin');
     res.render('admin-login', { title: 'Masuk admin' });
@@ -503,6 +451,18 @@ export function adminRoutes(db, drive, cleanup) {
     }
     next();
   });
+
+  router.get('/sampah', async (req, res) => {
+    const kind = typeof req.query.jenis === 'string' && Object.hasOwn(trashKinds, req.query.jenis) ? req.query.jenis : '';
+    const q = filter(req);
+    const page = pageNumber(req);
+    const records = await rows(db, `SELECT id, kind, label, detail, submission_count, score_count, deleted_at
+      FROM trash_items WHERE (? = '' OR kind = ?) AND (? = '' OR LOCATE(?, label) OR LOCATE(?, detail))
+      ORDER BY id DESC LIMIT ${pageSize + 1} OFFSET ?`, [kind, kind, q, q, q, pageOffset(page)]);
+    const { items, nextPage } = pageResult(records, page);
+    res.render('admin-trash', { title: 'Sampah', items, trashKinds, kind, q, page, nextPage });
+  });
+  router.post('/sampah/:id/pulihkan', findId, csrf, form('/admin/sampah', req => restoreFromTrash(db, req.recordId)));
 
   router.get('/', async (_req, res) => {
     const [[counts], submissions] = await Promise.all([
@@ -795,14 +755,7 @@ export function adminRoutes(db, drive, cleanup) {
     form('/admin/nilai/komponen', req => saveComponent(db, req), '/admin/nilai/komponen?tambah=1'));
   router.post('/nilai/komponen/:id', findId, csrf,
     form('/admin/nilai/komponen', req => saveComponent(db, req, req.recordId), req => `/admin/nilai/komponen/${req.recordId}`));
-  router.post('/nilai/komponen/:id/hapus', findId, csrf, form('/admin/nilai/komponen', req =>
-    transaction(db, async conn => {
-      await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
-      await rows(conn, 'DELETE FROM scores WHERE component_id = ?', [req.recordId]);
-      const result = await rows(conn, 'DELETE FROM grade_components WHERE id = ?', [req.recordId]);
-      if (!result.affectedRows) throw new UserError('Komponen tidak ditemukan.');
-      return 'Komponen dihapus.';
-    })));
+  router.post('/nilai/komponen/:id/hapus', findId, csrf, form('/admin/nilai/komponen', remove('component')));
 
   router.get('/nilai', async (req, res) => {
     const [weight, { students, q, page, nextPage }, components] = await Promise.all([
@@ -865,13 +818,6 @@ export function adminRoutes(db, drive, cleanup) {
   });
   router.post('/nilai/:id', findId, csrf, form(gradePage, req => saveMark(db, req), req => `${gradePage(req)}?tambah=1`));
   router.post('/nilai/:id/:componentId', findId, csrf, form(gradePage, req => saveMark(db, req, true), gradeEdit));
-  router.post('/nilai/:id/:componentId/hapus', findId, csrf, form(gradePage, req =>
-    transaction(db, async conn => {
-      await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
-      const result = await rows(conn, 'DELETE FROM scores WHERE student_id = ? AND component_id = ?',
-        [req.recordId, idValue(req.params.componentId)]);
-      if (!result.affectedRows) throw new UserError('Nilai tidak ditemukan.');
-      return 'Nilai dihapus.';
-    })));
+  router.post('/nilai/:id/:componentId/hapus', findId, csrf, form(gradePage, remove('score')));
   return router;
 }

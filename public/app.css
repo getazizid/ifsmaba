@@ -1607,6 +1607,7 @@ body.auth-shell { background: var(--surface); }
 .nav-tone-coral { --nav-icon-color: #ffab91; }
 .nav-tone-cyan { --nav-icon-color: #82e1f1; }
 .nav-tone-violet { --nav-icon-color: #c7b0ff; }
+.nav-tone-rose { --nav-icon-color: #ffabd5; }
 .sidebar form { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--sidebar-border); }
 .sidebar form button { width: 100%; justify-content: flex-start; }
 .sidebar form .menu-icon { color: #f9a8ba; }

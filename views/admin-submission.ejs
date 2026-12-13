@@ -46,7 +46,7 @@
       <a class="button secondary" href="/admin/nilai/<%= submission.student_id %>">Rekap nilai siswa</a>
       <a class="button secondary" href="/admin/pengumpulan/<%= submission.id %>?ubah=1" data-open-dialog="submission-form">Ubah</a>
       <%- include('partials/delete-button', { deletePath: '/admin/pengumpulan/' + submission.id + '/hapus',
-        deleteMessage: 'Hapus pengumpulan ' + submission.student_name + ' (NISN ' + submission.nisn + ') untuk ' + submission.title + '? Gambar jawaban ikut dihapus.' }) %>
+        deleteMessage: 'Pindahkan pengumpulan ' + submission.student_name + ' (NISN ' + submission.nisn + ') untuk ' + submission.title + ' ke Sampah?' }) %>
     </div>
   </section>
 </div>

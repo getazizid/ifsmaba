@@ -13,6 +13,7 @@ import { dateInput, gradeSummary, hashPassword, mark, parseDate, UserError } fro
 import { imageType, makeDrive } from '../src/drive.js';
 import { migrateAssignmentSubmissionMode, migrateScoreNotes, migrateStudentGender, migrateStudentPasswords, migrateSubmissionImages } from '../src/migrate.js';
 import { xlsxMime } from '../src/student-workbook.js';
+import { ensureTrashTable } from '../src/trash.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aQioAAAAASUVORK5CYII=', 'base64');
 
@@ -134,6 +135,8 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   await migrateAssignmentSubmissionMode(setup);
   await migrateSubmissionImages(setup);
   await migrateSubmissionImages(setup);
+  await ensureTrashTable(setup);
+  await ensureTrashTable(setup);
   db = makePool({ ...connection, database: schemaName });
   const password = 'kata-sandi-admin-uji';
   await rows(db, 'INSERT INTO admins (username, password_hash) VALUES (?, ?)', ['admin', await hashPassword(password)]);
@@ -191,7 +194,9 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   await admin.post('/admin/masuk', { username: 'admin', password: 'salah' }, 401);
   assert.equal(await admin.post('/admin/masuk', { username: 'admin', password }), '/admin');
   const adminMarkup = await admin.page('/admin');
-  assert.equal([...adminMarkup.match(/<aside class="sidebar"[\s\S]*?<\/aside>/)[0].matchAll(/<svg class="menu-icon"/g)].length, 7);
+  const sidebarMarkup = adminMarkup.match(/<aside class="sidebar"[\s\S]*?<\/aside>/)[0];
+  assert.equal([...sidebarMarkup.matchAll(/<svg class="menu-icon"/g)].length, 8);
+  assert.match(sidebarMarkup, /href="\/admin\/sampah"/);
   assert.match(await admin.page('/admin/siswa?kelas='), /<dialog[^>]+id="student-form"/);
   assert.match(await admin.page('/admin/siswa?impor=1'), /<dialog[^>]+id="student-import"[^>]+open data-auto-open/);
   assert.equal((await student.request('/admin/siswa/template.xlsx')).status, 303);
@@ -389,7 +394,7 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(await admin.page('/admin/nilai?q=XI-A'), /<td>20<\/td>/);
   await admin.post('/admin/nilai/komponen/1/hapus', {});
   assert.equal((await rows(db, 'SELECT component_id FROM scores WHERE component_id = 1')).length, 0);
-  assert.match(await admin.page('/admin/nilai/komponen'), /Komponen dihapus/);
+  assert.match(await admin.page('/admin/nilai/komponen'), /Komponen nilai dipindahkan ke Sampah/);
   await admin.post('/admin/nilai/1', { component_id: '2', score: '90' });
   await admin.post('/admin/siswa/1/hapus', {});
   assert.equal((await rows(db, 'SELECT student_id FROM scores WHERE student_id = 1')).length, 0);
@@ -640,9 +645,10 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.equal((await rows(db, 'SELECT id FROM submissions WHERE id = ?', [multiSub.id])).length, 1);
   await otherStudent.post(withdraw, {});
   assert.equal((await rows(db, 'SELECT id FROM submissions WHERE id = ?', [multiSub.id])).length, 0);
-  for (let count = 0; count < 20 && (files.has(multiImgs[0].drive_id) || files.has(multiImgs[1].drive_id)); count++) await delay(10);
-  assert.equal(files.has(multiImgs[0].drive_id), false);
-  assert.equal(files.has(multiImgs[1].drive_id), false);
+  assert.equal(files.has(multiImgs[0].drive_id), true);
+  assert.equal(files.has(multiImgs[1].drive_id), true);
+  const withdrawn = await rows(db, "SELECT id FROM trash_items WHERE kind = 'submission' AND detail LIKE '%Tugas Multi%'");
+  assert.ok(withdrawn.length);
 
   for (let i = 1; i <= 31; i++) {
     await rows(db, 'INSERT INTO assignments (title, description) VALUES (?, ?)', [`Paginasi tugas ${i}`, 'Uji']);
@@ -840,6 +846,68 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.ok(globalAll.includes(`data-delete-action="${globalDelete}?cakupan=semua"`));
   await admin.post(globalDelete + '?cakupan=semua', {});
   assert.equal((await rows(db, 'SELECT id FROM assignments WHERE id = ?', [globalTask.insertId])).length, 0);
+
+  assert.equal((await otherStudent.request('/admin/sampah')).status, 303);
+  const trashStudent = (await rows(db, "INSERT INTO students (nisn, name, class_name) VALUES ('0000080377','Siswa Sampah','X-Baru')")).insertId;
+  const trashTask = (await rows(db, `INSERT INTO assignments (title, description, class_name, due_at, published)
+    VALUES ('Tugas Sampah', 'Simpan instruksi', 'X-Baru', '2026-12-20 08:30:00', 1)`)).insertId;
+  const trashComponent = (await rows(db, `INSERT INTO grade_components (name, class_name, weight, assignment_id)
+    VALUES ('Komponen Sampah', 'X-Baru', 1, ?)`, [trashTask])).insertId;
+  const trashSubmission = (await rows(db, `INSERT INTO submissions (assignment_id, student_id, note, drive_id, image_type, submitted_at)
+    VALUES (?, ?, 'Catatan asli', 'trash-photo', 'image/png', '2026-12-12 09:15:00')`, [trashTask, trashStudent])).insertId;
+  const trashImage = (await rows(db, `INSERT INTO submission_images (submission_id, drive_id, image_type, sort_order)
+    VALUES (?, 'trash-photo', 'image/png', 0)`, [trashSubmission])).insertId;
+  files.set('trash-photo', png);
+  await rows(db, "INSERT INTO scores (student_id, component_id, score, note) VALUES (?, ?, 87.50, 'Nilai asli')", [trashStudent, trashComponent]);
+  const trashId = async (kind, label) => {
+    const [entry] = await rows(db, 'SELECT id FROM trash_items WHERE kind = ? AND label = ? ORDER BY id DESC LIMIT 1', [kind, label]);
+    assert.ok(entry, kind + ' harus ada di Sampah');
+    return entry.id;
+  };
+  const restore = async (kind, label) => {
+    const id = await trashId(kind, label);
+    assert.equal(await admin.post(`/admin/sampah/${id}/pulihkan`, {}), '/admin/sampah');
+    assert.equal((await rows(db, 'SELECT id FROM trash_items WHERE id = ?', [id])).length, 0);
+  };
+
+  await admin.post(`/admin/nilai/${trashStudent}/${trashComponent}/hapus`, {});
+  await restore('score', 'Siswa Sampah');
+  assert.equal(Number((await rows(db, 'SELECT score FROM scores WHERE student_id = ? AND component_id = ?', [trashStudent, trashComponent]))[0].score), 87.5);
+  await admin.post(`/admin/nilai/komponen/${trashComponent}/hapus`, {});
+  await restore('component', 'Komponen Sampah');
+  assert.equal((await rows(db, 'SELECT note FROM scores WHERE student_id = ? AND component_id = ?', [trashStudent, trashComponent]))[0].note, 'Nilai asli');
+
+  await admin.post(`/admin/siswa/${trashStudent}/hapus`, {});
+  await admin.post(`/admin/tugas/${trashTask}/hapus`, {});
+  const archivedStudent = await trashId('student', 'Siswa Sampah');
+  assert.match(await admin.page('/admin/sampah?jenis=student&q=Siswa+Sampah'), new RegExp(`action="/admin/sampah/${archivedStudent}/pulihkan"`));
+  await admin.post(`/admin/sampah/${archivedStudent}/pulihkan`, {});
+  assert.match(await admin.page('/admin/sampah'), /Pulihkan dulu data terkait/);
+  assert.equal((await rows(db, 'SELECT id FROM students WHERE id = ?', [trashStudent])).length, 0);
+  assert.equal((await rows(db, 'SELECT id FROM trash_items WHERE id = ?', [archivedStudent])).length, 1);
+  await restore('assignment', 'Tugas Sampah');
+  await restore('student', 'Siswa Sampah');
+  assert.equal((await rows(db, 'SELECT assignment_id FROM grade_components WHERE id = ?', [trashComponent]))[0].assignment_id, trashTask);
+  assert.equal((await rows(db, 'SELECT note FROM scores WHERE student_id = ?', [trashStudent]))[0].note, 'Nilai asli');
+  assert.deepEqual(Buffer.from(await (await admin.request(`/admin/pengumpulan/${trashSubmission}/gambar/${trashImage}`)).arrayBuffer()), png);
+
+  await admin.post(`/admin/tugas/${trashTask}/hapus`, {});
+  assert.equal((await rows(db, 'SELECT id FROM submissions WHERE id = ?', [trashSubmission])).length, 0);
+  assert.equal(files.has('trash-photo'), true);
+  await restore('assignment', 'Tugas Sampah');
+  assert.equal((await rows(db, 'SELECT note FROM submissions WHERE id = ?', [trashSubmission]))[0].note, 'Catatan asli');
+  assert.equal((await rows(db, 'SELECT assignment_id FROM grade_components WHERE id = ?', [trashComponent]))[0].assignment_id, trashTask);
+
+  await admin.post(`/admin/pengumpulan/${trashSubmission}/hapus`, {});
+  const originalAnswer = await trashId('submission', 'Siswa Sampah');
+  const replacement = (await rows(db, "INSERT INTO submissions (assignment_id, student_id, note, submitted_at) VALUES (?, ?, 'Jawaban baru', UTC_TIMESTAMP())",
+    [trashTask, trashStudent])).insertId;
+  await admin.post(`/admin/sampah/${originalAnswer}/pulihkan`, {});
+  assert.match(await admin.page('/admin/sampah'), /Data aktif yang sama sudah ada/);
+  assert.equal((await rows(db, 'SELECT note FROM submissions WHERE id = ?', [replacement]))[0].note, 'Jawaban baru');
+  assert.equal((await rows(db, 'SELECT id FROM trash_items WHERE id = ?', [originalAnswer])).length, 1);
+  assert.equal((await rows(db, 'SELECT id FROM submission_images WHERE id = ?', [trashImage])).length, 0);
+  assert.equal(files.has('trash-photo'), true);
 
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');

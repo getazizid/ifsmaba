@@ -11,8 +11,8 @@
   <% } else { %>
     <%- include('delete-button', { deleteLabel: global ? 'Hapus tugas dari semua kelas' : 'Hapus tugas',
       deletePath: '/admin/tugas/' + assignment.id + '/hapus' + (global ? '?cakupan=semua' : ''),
-      deleteMessage: 'Hapus ' + assignment.title + (global ? ' dari SEMUA KELAS? Semua jawaban untuk tugas ini ikut dihapus.'
-        : ' untuk kelas ' + assignment.class_name + '? Jawaban untuk tugas di kelas ini ikut dihapus.') +
-        ' Tautan tugas dari komponen nilai dilepas.' }) %>
+      deleteMessage: 'Pindahkan ' + assignment.title + (global ? ' dari SEMUA KELAS ke Sampah?'
+        : ' untuk kelas ' + assignment.class_name + ' ke Sampah?') +
+        ' Jawaban ikut dipindahkan. Relasi ke komponen nilai pulih bersama tugas.' }) %>
   <% } %>
 </div>
