@@ -2,7 +2,7 @@
 <fieldset class="mode-choices class-checklist" data-class-checklist>
   <legend><%= legend %></legend>
   <label class="check">
-    <input type="checkbox" name="class_name" value="" <%= selectedClass ? '' : 'checked' %>>
+    <input type="checkbox" name="class_name" value="" <%= !selectedClass && (typeof checkAllByDefault === 'undefined' || checkAllByDefault) ? 'checked' : '' %>>
     <span><%= typeof allLabel === 'undefined' ? 'Semua kelas' : allLabel %></span>
   </label>
   <% if (classOptions.length) { %>

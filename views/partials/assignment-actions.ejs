@@ -2,7 +2,17 @@
   <a class="action-chip table-action" href="/admin/tugas/<%= assignment.id %>" aria-label="Ubah tugas" title="Ubah tugas">
     <%- include('action-icon', { icon: 'edit' }) %>
   </a>
-  <%- include('delete-button', { deleteLabel: 'Hapus tugas', deletePath: '/admin/tugas/' + assignment.id + '/hapus',
-    deleteMessage: 'Hapus ' + assignment.title + (assignment.class_name ? ' untuk kelas ' + assignment.class_name : '') +
-      '? Pengumpulan tugas ini ikut dihapus. Tautan tugas dari komponen nilai dilepas.' }) %>
+  <% const global = assignment.class_name === null; %>
+  <% if (global && selectedClass) { %>
+    <button class="action-chip danger table-action" type="button" disabled
+      aria-label="Buka filter Semua kelas untuk menghapus tugas ini" title="Buka filter Semua kelas untuk menghapus tugas ini">
+      <%- include('action-icon', { icon: 'delete' }) %>
+    </button>
+  <% } else { %>
+    <%- include('delete-button', { deleteLabel: global ? 'Hapus tugas dari semua kelas' : 'Hapus tugas',
+      deletePath: '/admin/tugas/' + assignment.id + '/hapus' + (global ? '?cakupan=semua' : ''),
+      deleteMessage: 'Hapus ' + assignment.title + (global ? ' dari SEMUA KELAS? Semua jawaban untuk tugas ini ikut dihapus.'
+        : ' untuk kelas ' + assignment.class_name + '? Jawaban untuk tugas di kelas ini ikut dihapus.') +
+        ' Tautan tugas dari komponen nilai dilepas.' }) %>
+  <% } %>
 </div>

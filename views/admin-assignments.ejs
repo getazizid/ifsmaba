@@ -15,7 +15,7 @@
       <% if (edit) { %>
         <label>Kelas
           <select name="class_name">
-            <option value="">Semua kelas</option>
+            <option value="">Semua kelas, termasuk kelas baru</option>
             <% if (edit.class_name && !classOptions.some(item => item.class_name === edit.class_name)) { %>
               <option value="<%= edit.class_name %>" selected><%= edit.class_name %></option>
             <% } %>
@@ -25,7 +25,7 @@
           </select>
         </label>
       <% } else { %>
-        <%- include('partials/class-checklist', { legend: 'Kelas tujuan' }) %>
+        <%- include('partials/class-checklist', { legend: 'Kelas tujuan', allLabel: 'Semua kelas saat ini', checkAllByDefault: false }) %>
       <% } %>
       <label>Tenggat (WIB)<input type="datetime-local" name="due_at" value="<%= dateInput(edit?.due_at) %>"></label>
       <% const currentMode = edit?.submission_mode || 'image_or_note'; %>
@@ -62,19 +62,30 @@
     <% if (assignments.length) { %>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel tugas">
         <table>
-          <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Tugas</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
+          <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Tugas</th><th scope="col">Kelas tujuan</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
             <% for (const [index, item] of assignments.entries()) { %>
               <% const grouped = item.members.length > 1;
                  const groupHref = listHref + '&kelola=' + item.id;
-                 const groupDialog = 'assignment-classes-' + item.id;
-                 const classLabel = item.classCount > 1 ? item.classCount + ' kelas' : item.class_name || 'Semua kelas'; %>
+                 const groupDialog = 'assignment-classes-' + item.id; %>
               <tr>
                 <td class="table-number"><%= rowOffset + index + 1 %></td>
                 <th class="assignment-identity" scope="row">
                   <strong><%= item.title %></strong>
-                  <small><%= classLabel %> · <%= formatDate(item.due_at) %> · <%= formatSubmissionMode(item.submission_mode) %></small>
+                  <small><%= formatDate(item.due_at) %> · <%= formatSubmissionMode(item.submission_mode) %></small>
                 </th>
+                <td class="assignment-classes">
+                  <% if (item.class_name === null) { %>
+                    <small>Semua kelas, termasuk kelas baru</small>
+                  <% } %>
+                  <% if (item.classNames.length) { %>
+                    <ul class="assignment-class-list">
+                      <% for (const name of item.classNames) { %>
+                        <li><span class="badge gray"><%= name %></span></li>
+                      <% } %>
+                    </ul>
+                  <% } %>
+                </td>
                 <td><span class="badge <%= item.published ? 'success' : 'gray' %>"><%= item.published ? 'Terbit' : 'Draf' %></span></td>
                 <td><a class="count-pill" href="<%= grouped ? groupHref : submissionHref(item) %>"
                   <% if (grouped) { %>data-open-dialog="<%= groupDialog %>"<% } %>

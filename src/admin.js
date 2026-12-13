@@ -184,7 +184,7 @@ async function submissionImages(db, submission) {
   return [];
 }
 
-async function deleteRecord(db, id, entity) {
+async function deleteRecord(db, id, entity, allowGlobalAssignment = false) {
   const tables = {
     student: { table: 'students', field: 'student_id', label: 'Siswa' },
     assignment: { table: 'assignments', field: 'assignment_id', label: 'Tugas' },
@@ -193,8 +193,12 @@ async function deleteRecord(db, id, entity) {
   const { table, field, label } = tables[entity];
   return transaction(db, async conn => {
     if (entity !== 'submission') await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
-    const [record] = await rows(conn, `SELECT id FROM ${table} WHERE id = ? FOR UPDATE`, [id]);
+    const columns = entity === 'assignment' ? 'id, class_name' : 'id';
+    const [record] = await rows(conn, `SELECT ${columns} FROM ${table} WHERE id = ? FOR UPDATE`, [id]);
     if (!record) throw new UserError(`${label} tidak ditemukan.`);
+    if (entity === 'assignment' && record.class_name === null && !allowGlobalAssignment) {
+      throw new UserError('Tugas ini berlaku untuk semua kelas. Buka filter Semua kelas untuk menghapusnya.');
+    }
     const files = await rows(conn, `SELECT drive_id FROM submissions WHERE ${field} = ? FOR UPDATE`, [id]);
     const extraFiles = entity === 'submission'
       ? await rows(conn, 'SELECT drive_id FROM submission_images WHERE submission_id = ? FOR UPDATE', [id])
@@ -343,7 +347,8 @@ export function adminRoutes(db, drive, cleanup) {
   const gradePage = req => `/admin/nilai/${req.recordId}`;
   const gradeEdit = req => `${gradePage(req)}?ubah=${idValue(req.params.componentId) || ''}`;
   const remove = entity => async req => {
-    const message = await deleteRecord(db, req.recordId, entity);
+    const message = await deleteRecord(db, req.recordId, entity,
+      req.query.cakupan === 'semua' && !req.session.classFilter);
     void cleanup();
     return message;
   };
@@ -447,6 +452,7 @@ export function adminRoutes(db, drive, cleanup) {
 
   const assignmentGroupKey = `CASE WHEN a.class_name IS NULL THEN CAST(a.id AS CHAR)
     ELSE SHA2(JSON_ARRAY(a.title, a.description, a.due_at, a.submission_mode, a.published), 256) END`;
+  const classOrder = new Intl.Collator('id', { numeric: true });
 
   async function showAssignments(req, res) {
     const scope = req.selectedClass;
@@ -471,9 +477,11 @@ export function adminRoutes(db, drive, cleanup) {
     if (req.recordId && !edit) return missing(res);
     const groups = [...Map.groupBy(members, item => item.group_key).values()];
     const { items, nextPage } = pageResult(groups, page);
+    const currentClasses = res.locals.classOptions.map(item => item.class_name).sort(classOrder.compare);
     const assignments = items.map(group => ({
       ...group[0],
-      classCount: new Set(group.map(item => item.class_name)).size,
+      classNames: group[0].class_name === null ? currentClasses
+        : [...new Set(group.map(item => item.class_name))].sort(classOrder.compare),
       submission_count: group.reduce((total, item) => total + Number(item.submission_count), 0),
       members: group
     }));
@@ -487,9 +495,13 @@ export function adminRoutes(db, drive, cleanup) {
   router.get('/tugas/:id', findId, showAssignments);
   router.post('/tugas', csrf, form('/admin/tugas', async req => {
     const values = assignmentValues(req.body);
-    const classNames = chooseClasses(req.body);
+    let classNames = chooseClasses(req.body);
     if (req.body.class_checklist === '1' || classNames.length > 1) {
       const known = new Set((await rows(db, 'SELECT DISTINCT class_name FROM students')).map(item => item.class_name));
+      if (req.body.class_checklist === '1' && classNames[0] === '') {
+        classNames = [...known];
+        if (!classNames.length) throw new UserError('Tambahkan data siswa sebelum memilih semua kelas saat ini.');
+      }
       for (const className of classNames) {
         if (className && !known.has(className)) throw new UserError(`Kelas ${className} tidak ditemukan di data siswa.`);
       }

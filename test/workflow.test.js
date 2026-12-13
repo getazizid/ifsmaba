@@ -747,7 +747,8 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const taskTable = groupedTasks.match(/<table>[\s\S]*?<\/table>/)?.[0];
   assert.ok(taskTable);
   assert.equal([...taskTable.matchAll(/<strong>Tugas tiga kelas<\/strong>/g)].length, 1);
-  assert.match(taskTable, /<small>3 kelas/);
+  assert.match(taskTable, /<th scope="col">Kelas tujuan<\/th>/);
+  assert.match(taskTable, /<td class="assignment-classes">[\s\S]*?>XI-B<\/span>[\s\S]*?>XI-C<\/span>[\s\S]*?>XI-Progres<\/span>/);
   assert.match(taskTable, /Tugas tiga kelas, 2 masuk/);
   for (const task of classTasks) {
     assert.ok(groupedTasks.includes(`/admin/pengumpulan?tugas=${task.id}&amp;kelas=${task.class_name}`));
@@ -766,7 +767,36 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const legacyTaskTable = (await admin.page('/admin/tugas?kelas=&q=Tugas+lama+per+kelas')).match(/<table>[\s\S]*?<\/table>/)?.[0];
   assert.ok(legacyTaskTable);
   assert.equal([...legacyTaskTable.matchAll(/<strong>Tugas lama per kelas<\/strong>/g)].length, 2);
-  assert.match(legacyTaskTable, /<small>2 kelas/);
+  assert.match(legacyTaskTable, /<td class="assignment-classes">[\s\S]*?>XI-B<\/span>\s*<\/li>[\s\S]*?>XI-C<\/span>/);
+
+  const [{ total: currentClassCount }] = await rows(db, 'SELECT COUNT(DISTINCT class_name) AS total FROM students');
+  await admin.post('/admin/tugas', {
+    title: 'Tugas untuk kelas saat ini', description: 'Uji pilihan semua kelas', published: 'on', class_checklist: '1', class_name: ''
+  });
+  const snapshot = await rows(db, "SELECT class_name FROM assignments WHERE title = 'Tugas untuk kelas saat ini'");
+  assert.equal(snapshot.length, Number(currentClassCount));
+  assert.ok(snapshot.every(item => item.class_name));
+  const added = await rows(db, "INSERT INTO students (nisn, name, class_name) VALUES ('0000080333', 'Siswa Kelas Baru', 'X-Baru')");
+  const newClass = client(base);
+  await newClass.page('/');
+  await newClass.post('/masuk', { nisn: '0000080333', password: '0000080333' });
+  assert.doesNotMatch(await newClass.page('/siswa'), /Tugas untuk kelas saat ini/);
+
+  const globalTask = await rows(db, "INSERT INTO assignments (title, description) VALUES ('Tugas global historis', 'Uji penghapusan')");
+  const globalDelete = `/admin/tugas/${globalTask.insertId}/hapus`;
+  await rows(db, "INSERT INTO submissions (assignment_id, student_id, note, submitted_at) VALUES (?, ?, 'Uji', UTC_TIMESTAMP())",
+    [globalTask.insertId, added.insertId]);
+  const globalFiltered = await admin.page('/admin/tugas?kelas=X-Baru&q=Tugas+global+historis');
+  assert.match(globalFiltered, /Semua kelas, termasuk kelas baru/);
+  assert.match(globalFiltered, /Buka filter Semua kelas untuk menghapus tugas ini/);
+  assert.doesNotMatch(globalFiltered, new RegExp(`data-delete-action="${globalDelete}`));
+  await admin.post(globalDelete + '?cakupan=semua', {});
+  assert.match(await admin.page('/admin/tugas?kelas=X-Baru'), /Buka filter Semua kelas untuk menghapusnya/);
+  assert.equal((await rows(db, 'SELECT id FROM submissions WHERE assignment_id = ?', [globalTask.insertId])).length, 1);
+  const globalAll = await admin.page('/admin/tugas?kelas=&q=Tugas+global+historis');
+  assert.ok(globalAll.includes(`data-delete-action="${globalDelete}?cakupan=semua"`));
+  await admin.post(globalDelete + '?cakupan=semua', {});
+  assert.equal((await rows(db, 'SELECT id FROM assignments WHERE id = ?', [globalTask.insertId])).length, 0);
 
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');

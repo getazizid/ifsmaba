@@ -322,6 +322,7 @@ a:hover { color: var(--primary-hover); }
   padding: 0;
   border-radius: var(--radius-sm);
 }
+.action-chip:disabled { opacity: .5; cursor: not-allowed; }
 @media (pointer: coarse) {
   .action-chip.table-action { width: 2.75rem; height: 2.75rem; }
 }
@@ -1787,6 +1788,18 @@ td strong, td small, th small { overflow-wrap: anywhere; }
   white-space: nowrap;
 }
 :is(.student-identity, .assignment-identity) :is(strong, small) { overflow-wrap: normal; }
+.assignment-classes { min-width: 9rem; }
+.assignment-class-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  max-width: 18rem;
+  margin: .22rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.assignment-class-list li { min-width: 0; }
+.assignment-class-list .badge { white-space: normal; overflow-wrap: anywhere; }
 td small, th small {
   display: block;
   color: var(--muted);
