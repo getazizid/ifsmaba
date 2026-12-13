@@ -460,9 +460,9 @@ function initGradeImport(root) {
     for (const input of classes) {
       input.disabled = Boolean(eligible && !eligible.includes(input.value));
       input.closest('label').hidden = input.disabled;
-      if (input.disabled) input.checked = false;
+      input.checked = Boolean(eligible) && !input.disabled;
     }
-    if (!choices.some(input => input.checked)) all.checked = true;
+    all.checked = !classes.some(input => input.checked);
   }
 
   function updateTemplateLink() {

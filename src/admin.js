@@ -799,7 +799,7 @@ export function adminRoutes(db, drive, cleanup) {
       nextPage,
       importOptions: options,
       importOpen: req.query.impor === '1',
-      preferredImportClass: selected?.class_name || req.selectedClass, tableState
+      tableState
     });
   });
   router.get('/nilai/template.xlsx', async (req, res) => {

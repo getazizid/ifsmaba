@@ -512,9 +512,13 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(await otherStudent.page('/siswa'), /<strong>89<small> \/ 100/);
 
   const practiceImport = '/admin/nilai?impor=1&komponen=' + practice[1].id;
-  assert.match(await admin.page(practiceImport), /Praktik · 2 kelas/);
-  const multiTemplatePath = '/admin/nilai/template.xlsx?komponen=' + practice[0].id + '&class_checklist=1';
-  const multiTemplate = await admin.request(multiTemplatePath + '&class_name=XI-B&class_name=XI-C');
+  const practiceForm = await admin.page(practiceImport + '&kelas=XI-C');
+  assert.match(practiceForm, /Praktik · 2 kelas/);
+  assert.match(practiceForm, /name="class_name" value="XI-B" checked/);
+  assert.match(practiceForm, /name="class_name" value="XI-C" checked/);
+  const templateLink = practiceForm.match(/href="([^"]+)" data-grade-template-link/)?.[1];
+  assert.ok(templateLink);
+  const multiTemplate = await admin.request(templateLink.replaceAll('&amp;', '&'));
   assert.equal(multiTemplate.status, 200);
   const multiRows = await readSheet(Buffer.from(await multiTemplate.arrayBuffer()), 'Nilai Siswa');
   assert.equal(multiRows.find(row => row[0] === '0012345679')?.[3], 80);

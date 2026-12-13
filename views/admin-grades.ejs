@@ -5,11 +5,12 @@
 }) %>
   <% if (importOptions.length) {
     const initial = importOptions.find(item => item.selected) || (importOptions.length === 1 ? importOptions[0] : null);
-    const initialClass = initial?.classes && !initial.classes.includes(preferredImportClass) ? '' : preferredImportClass;
-    const templateParams = new URLSearchParams({ class_checklist: '1', class_name: initialClass });
+    const initialClasses = classOptions.map(item => item.class_name).filter(className => initial?.classes?.includes(className));
+    const templateParams = new URLSearchParams({ class_checklist: '1' });
+    for (const className of initialClasses.length ? initialClasses : ['']) templateParams.append('class_name', className);
     if (initial) templateParams.set('komponen', String(initial.id));
   %>
-    <p class="muted">Pilih komponen dan kelas, unduh templat, lalu isi kolom Nilai (0–100). Baris dengan nilai kosong dilewati.</p>
+    <p class="muted">Pilih komponen nilai. Kelas yang terkait otomatis terpilih. Unduh templat, lalu isi kolom Nilai (0–100). Baris dengan nilai kosong dilewati.</p>
     <form method="post" action="/admin/nilai/impor" enctype="multipart/form-data" class="stack">
       <%- csrfField %>
       <label>Komponen nilai
@@ -22,7 +23,7 @@
           <% } %>
         </select>
       </label>
-      <%- include('partials/class-checklist', { legend: 'Kelas yang diimpor', selectedClass: initialClass, allLabel: 'Semua kelas komponen' }) %>
+      <%- include('partials/class-checklist', { legend: 'Kelas yang diimpor', checkedClasses: initialClasses, allLabel: 'Semua kelas komponen' }) %>
       <a class="button secondary" href="/admin/nilai/template.xlsx?<%= templateParams %>" data-grade-template-link>Unduh templat Excel</a>
       <label>Berkas Excel
         <div class="file-drop" data-file-drop>
