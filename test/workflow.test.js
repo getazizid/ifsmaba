@@ -682,7 +682,7 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.equal(copyResponse.status, 200);
   assert.match(copyResponse.headers.get('content-type'), /^text\/plain/);
   const copyText = await copyResponse.text();
-  assert.match(copyText, /Tugas: .+\n\nKelas XI-Progres\n1\. Belum 01\n/);
+  assert.match(copyText, /Tugas: .+\nUpdate: \d{1,2} .+ \d{4}, \d{1,2}\.\d{2} WIB\n\nKelas XI-Progres\n1\. Belum 01\n/);
   assert.match(copyText, /\n31\. Belum 31$/);
   assert.doesNotMatch(copyText, /00000802/);
   const noPending = await admin.request(copyPath + '&kelas=XI-Pembanding');

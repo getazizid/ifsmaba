@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { csrf, failForm, findId, flash, loginLimit, requireRole, signIn } from './app.js';
 import { rows, transaction } from './db.js';
-import { dateInput, formatNumber, genderValue, gradeSummary, hashPassword, hundredths, idValue, mark, nisnValue, parseDate,
+import { dateInput, formatDate, formatNumber, genderValue, gradeSummary, hashPassword, hundredths, idValue, mark, nisnValue, parseDate,
   submissionModeValue, textValue, UserError, verifyPassword } from './domain.js';
 import { imageExtensions, imageType, uploadImageForm } from './drive.js';
 import { queueDriveRemoval } from './drive-cleanup.js';
@@ -470,7 +470,13 @@ export function adminRoutes(db, drive, cleanup) {
         `Kelas ${singleLine(className)}`,
         ...students.map((student, index) => `${index + 1}. ${singleLine(student.name)}`)
       ].join('\n'));
-      return res.send(['Siswa belum mengumpulkan', `Tugas: ${singleLine(pending[0].title)}`, '', list.join('\n\n')].join('\n'));
+      return res.send([
+        'Siswa belum mengumpulkan',
+        `Tugas: ${singleLine(pending[0].title)}`,
+        `Update: ${formatDate(new Date())}`,
+        '',
+        list.join('\n\n')
+      ].join('\n'));
     }
 
     const q = filter(req);
