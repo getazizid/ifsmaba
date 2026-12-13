@@ -203,6 +203,10 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   const sidebarLinks = [...sidebarMarkup.matchAll(/<a class="nav-tone-[^"]+"[\s\S]*?<\/a>/g)];
   assert.ok(sidebarLinks.length >= 8);
   for (const [link] of sidebarLinks) assert.match(link, /<svg class="menu-icon"/);
+  const topLevelMenu = sidebarMarkup.match(/<nav aria-label="Menu admin">[\s\S]*?<\/nav>/)[0]
+    .replace(/<div class="nav-submenu">[\s\S]*?<\/div>/g, '');
+  assert.deepEqual([...topLevelMenu.matchAll(/<span>([^<]+)<\/span>/g)].map(([, label]) => label),
+    ['Dashboard', 'Data Siswa', 'Tugas', 'Nilai', 'Jurnal Pembelajaran', 'Sampah']);
   assert.match(sidebarMarkup, /href="\/admin\/sampah"/);
   assert.match(await admin.page('/admin/siswa?kelas='), /<dialog[^>]+id="student-form"/);
   assert.match(await admin.page('/admin/siswa?impor=1'), /<dialog[^>]+id="student-import"[^>]+open data-auto-open/);
