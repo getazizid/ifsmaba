@@ -1757,6 +1757,14 @@ thead th {
   text-transform: uppercase;
   white-space: nowrap;
 }
+.table-number {
+  width: 1%;
+  padding-inline: .65rem;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 tbody tr { transition: background-color .12s var(--ease); }
 tbody tr:hover { background: #f8fbff; }
 tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
@@ -2168,7 +2176,7 @@ dd { margin: .15rem 0 0; font-weight: 540; color: var(--ink); }
   .student-grade-table tbody { display: grid; gap: .65rem; }
   .student-grade-table tbody tr {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: max-content repeat(3, minmax(0, 1fr));
     gap: .65rem;
     padding: .75rem;
     border: 1px solid var(--line);
@@ -2176,7 +2184,9 @@ dd { margin: .15rem 0 0; font-weight: 540; color: var(--ink); }
     background: var(--surface-muted);
   }
   .student-grade-table tbody :is(th, td) { padding: 0; border: 0; }
-  .student-grade-component, .student-grade-note { grid-column: 1 / -1; }
+  .student-grade-table tbody .table-number { width: auto; grid-row: 1 / 3; align-self: start; }
+  .student-grade-component { grid-column: 2 / -1; }
+  .student-grade-note { grid-column: 1 / -1; }
   .student-grade-label {
     display: block;
     margin-bottom: .15rem;

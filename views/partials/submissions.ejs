@@ -1,10 +1,11 @@
 <% if (submissions.length) { %>
   <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel pengumpulan">
     <table>
-      <thead><tr><th scope="col">Siswa / NISN</th><th scope="col">Tugas</th><th scope="col">Dikumpulkan</th><th scope="col">Aksi</th></tr></thead>
+      <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Siswa / NISN</th><th scope="col">Tugas</th><th scope="col">Dikumpulkan</th><th scope="col">Aksi</th></tr></thead>
       <tbody>
-        <% for (const record of submissions) { %>
+        <% for (const [index, record] of submissions.entries()) { %>
           <tr>
+            <td class="table-number"><%= rowOffset + index + 1 %></td>
             <%- include('student-identity', { student: { name: record.student_name, nisn: record.nisn } }) %>
             <td><%= record.title %><% if (!record.drive_id) { %><small>Catatan / tautan</small><% } else if (Number(record.image_count) > 1) { %><small><%= record.image_count %> gambar</small><% } %></td>
             <td class="tabular"><%= formatDate(record.submitted_at) %></td>

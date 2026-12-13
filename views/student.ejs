@@ -64,6 +64,7 @@
           <table class="student-grade-table" role="table" aria-label="Rincian komponen nilai">
             <thead role="rowgroup">
               <tr role="row">
+                <th class="table-number" scope="col" role="columnheader">No.</th>
                 <th scope="col" role="columnheader">Komponen</th>
                 <th scope="col" role="columnheader">Bobot</th>
                 <th scope="col" role="columnheader">Nilai</th>
@@ -72,8 +73,9 @@
               </tr>
             </thead>
             <tbody role="rowgroup">
-              <% for (const item of components) { %>
+              <% for (const [index, item] of components.entries()) { %>
                 <tr role="row">
+                  <td class="table-number" role="cell"><%= index + 1 %></td>
                   <th class="student-grade-component" scope="row" role="rowheader">
                     <%= item.name %>
                     <% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %>

@@ -53,10 +53,11 @@
     <% if (assignments.length) { %>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel tugas">
         <table>
-          <thead><tr><th scope="col">Tugas</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
+          <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Tugas</th><th scope="col">Status</th><th scope="col">Masuk</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
-            <% for (const item of assignments) { %>
+            <% for (const [index, item] of assignments.entries()) { %>
               <tr>
+                <td class="table-number"><%= rowOffset + index + 1 %></td>
                 <th class="assignment-identity" scope="row">
                   <strong><%= item.title %></strong>
                   <small><%= item.class_name || 'Semua kelas' %> · <%= formatDate(item.due_at) %> · <%= formatSubmissionMode(item.submission_mode) %></small>

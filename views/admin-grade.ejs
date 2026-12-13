@@ -49,10 +49,10 @@
   <% if (marks.length) { %>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel nilai per komponen">
         <table>
-          <thead><tr><th scope="col">Komponen</th><th scope="col">Bobot</th><th scope="col">Nilai</th><th scope="col">Catatan</th><th scope="col">Jawaban</th><th scope="col">Aksi</th></tr></thead>
+          <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Komponen</th><th scope="col">Bobot</th><th scope="col">Nilai</th><th scope="col">Catatan</th><th scope="col">Jawaban</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
-            <% for (const item of marks) { %>
-              <tr><th scope="row"><%= item.name %><% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %></th>
+            <% for (const [index, item] of marks.entries()) { %>
+              <tr><td class="table-number"><%= rowOffset + index + 1 %></td><th scope="row"><%= item.name %><% if (item.assignment_title) { %><small><%= item.assignment_title %></small><% } %></th>
                 <td class="tabular"><%= formatNumber(item.weight) %>%</td>
                 <td class="tabular">
                   <% if (item.score == null) { %>

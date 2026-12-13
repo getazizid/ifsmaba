@@ -31,12 +31,18 @@ function filter(req) {
   return typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
 }
 
+const pageSize = 30;
+
+function pageOffset(page) {
+  return (page - 1) * pageSize;
+}
+
 function pageNumber(req) {
   return Math.min(idValue(req.query.page) || 1, 100000);
 }
 
 function pageResult(items, page) {
-  return { items: items.slice(0, 30), page, nextPage: items.length > 30 };
+  return { items: items.slice(0, pageSize), page, nextPage: items.length > pageSize };
 }
 
 async function listStudents(db, req, grades = false) {
@@ -52,9 +58,10 @@ async function listStudents(db, req, grades = false) {
         AND (c.class_name = '' OR c.class_name = st.class_name)) AS assessed` : ''}
      FROM students st WHERE (? = '' OR st.class_name = ?)
      AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, st.class_name))
-     ORDER BY st.class_name, st.name, st.id LIMIT 31 OFFSET ?`;
-  const students = await rows(db, studentQuery, [req.selectedClass, req.selectedClass, q, q, q, q, (page - 1) * 30]);
-  return { students: students.slice(0, 30), page, nextPage: students.length > 30, q };
+     ORDER BY st.class_name, st.name, st.id LIMIT ${pageSize + 1} OFFSET ?`;
+  const students = await rows(db, studentQuery, [req.selectedClass, req.selectedClass, q, q, q, q, pageOffset(page)]);
+  const { items, nextPage } = pageResult(students, page);
+  return { students: items, page, nextPage, q };
 }
 
 function studentValues(body) {
@@ -338,6 +345,7 @@ export function adminRoutes(db, drive, cleanup) {
   router.use(requireRole('admin'));
   router.get('/updates', (req, res) => req.app.locals.live.subscribe(req, res));
   router.use(async (req, res, next) => {
+    res.locals.rowOffset = pageOffset(pageNumber(req));
     const menus = ['/tugas', '/siswa', '/pengumpulan', '/nilai/komponen', '/nilai'];
     const menu = menus.find(path => req.path === path || req.path.startsWith(path + '/'));
     res.locals.classMenu = null;
@@ -424,8 +432,8 @@ export function adminRoutes(db, drive, cleanup) {
         WHERE s.assignment_id = a.id AND (? = '' OR st.class_name = ?)) AS submission_count
         FROM assignments a WHERE (? = '' OR a.class_name IS NULL OR a.class_name = ?)
         AND (? = '' OR LOCATE(?, a.title) OR LOCATE(?, COALESCE(a.class_name, 'Semua kelas')))
-        ORDER BY a.id DESC LIMIT 31 OFFSET ?`,
-      [scope, scope, scope, scope, q, q, q, (page - 1) * 30]),
+        ORDER BY a.id DESC LIMIT ${pageSize + 1} OFFSET ?`,
+      [scope, scope, scope, scope, q, q, q, pageOffset(page)]),
       req.recordId ? rows(db, 'SELECT * FROM assignments WHERE id = ?', [req.recordId]) : []
     ]);
     if (req.recordId && !edit) return missing(res);
@@ -481,15 +489,15 @@ export function adminRoutes(db, drive, cleanup) {
 
     const q = filter(req);
     const page = pageNumber(req);
-    const offset = (page - 1) * 30;
+    const offset = pageOffset(page);
     const submissionList = missingOnly ? [] : rows(db,
       `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND (? = '' OR st.class_name = ?)
         AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, a.title))
-        ORDER BY s.id DESC LIMIT 31 OFFSET ?`, [assignment, assignment, scope, scope, q, q, q, q, offset]);
+        ORDER BY s.id DESC LIMIT ${pageSize + 1} OFFSET ?`, [assignment, assignment, scope, scope, q, q, q, q, offset]);
     const missingList = missingOnly && assignment ? rows(db,
       `SELECT st.id, st.nisn, st.name, st.class_name ${submissionTargets}
         AND s.id IS NULL AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn))
-        ORDER BY st.class_name, st.name, st.nisn LIMIT 31 OFFSET ?`, [...targetParams, q, q, q, offset]) : [];
+        ORDER BY st.class_name, st.name, st.nisn LIMIT ${pageSize + 1} OFFSET ?`, [...targetParams, q, q, q, offset]) : [];
     const [submissions, missingStudents, assignments, students, progressByClass] = await Promise.all([
       submissionList,
       missingList,
@@ -506,9 +514,9 @@ export function adminRoutes(db, drive, cleanup) {
       collected: summary.collected + Number(item.collected)
     }), { target: 0, collected: 0 });
     res.render('admin-submissions', {
-      title: 'Pengumpulan', submissions: submissions.slice(0, 30), assignments, students, assignment, q, page,
-      missingOnly, missingStudents: missingStudents.slice(0, 30),
-      nextPage: (missingOnly ? missingStudents : submissions).length > 30, progress, progressByClass,
+      title: 'Pengumpulan', submissions: submissions.slice(0, pageSize), assignments, students, assignment, q, page,
+      missingOnly, missingStudents: missingStudents.slice(0, pageSize),
+      nextPage: (missingOnly ? missingStudents : submissions).length > pageSize, progress, progressByClass,
       selectedTask: assignments.find(task => task.id === assignment)
     });
   });
@@ -607,7 +615,7 @@ export function adminRoutes(db, drive, cleanup) {
         FROM grade_components c LEFT JOIN assignments a ON a.id = c.assignment_id
         WHERE (? = '' OR c.class_name IN ('', ?))
           AND (? = '' OR LOCATE(?, c.name) OR LOCATE(?, COALESCE(NULLIF(c.class_name, ''), 'Semua kelas')) OR LOCATE(?, a.title))
-        ORDER BY c.class_name, c.id LIMIT 31 OFFSET ?`, [scope, scope, q, q, q, q, (page - 1) * 30]),
+        ORDER BY c.class_name, c.id LIMIT ${pageSize + 1} OFFSET ?`, [scope, scope, q, q, q, q, pageOffset(page)]),
       rows(db, 'SELECT id, title, class_name FROM assignments ORDER BY id DESC'),
       req.recordId ? rows(db, `SELECT c.*, (SELECT COUNT(*) FROM scores s WHERE s.component_id = c.id) AS score_count
         FROM grade_components c WHERE id = ?`, [req.recordId]) : [],
@@ -697,7 +705,7 @@ export function adminRoutes(db, drive, cleanup) {
     const page = pageNumber(req);
     const term = q.toLocaleLowerCase('id');
     const filteredMarks = marks.filter(item => [item.name, item.assignment_title].some(value => value?.toLocaleLowerCase('id').includes(term)));
-    const { items, nextPage } = pageResult(filteredMarks.slice((page - 1) * 30, page * 30 + 1), page);
+    const { items, nextPage } = pageResult(filteredMarks.slice(pageOffset(page), pageOffset(page + 1) + 1), page);
     res.render('admin-grade', { title: 'Nilai siswa', student, marks: items, available: marks.filter(item => item.score == null),
       edit, q, page, nextPage, summary: gradeSummary(marks) });
   });

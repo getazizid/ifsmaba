@@ -107,10 +107,10 @@
     <% if (students.length) { %>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel data siswa">
         <table>
-          <thead><tr><th scope="col">Siswa</th><th scope="col">Jenis kelamin</th><th scope="col">Kelas</th><th scope="col">Kata sandi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
+          <thead><tr><th class="table-number" scope="col">No.</th><th scope="col">Siswa</th><th scope="col">Jenis kelamin</th><th scope="col">Kelas</th><th scope="col">Kata sandi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
-            <% for (const item of students) { %>
-              <tr><%- include('partials/student-identity', { student: item }) %>
+            <% for (const [index, item] of students.entries()) { %>
+              <tr><td class="table-number"><%= rowOffset + index + 1 %></td><%- include('partials/student-identity', { student: item }) %>
                 <td>
                   <% if (item.gender) { %>
                     <span class="gender-pill <%= item.gender === 'L' ? 'is-male' : 'is-female' %>"><%= formatGender(item.gender) %></span>
