@@ -1352,6 +1352,19 @@ body.auth-shell { background: var(--surface); }
 .mode-option strong { display: block; font-size: .9rem; color: var(--ink); }
 .mode-option small { display: block; margin-top: .15rem; font-size: .81rem; font-weight: 450; color: var(--muted); line-height: 1.4; }
 
+.component-class-choices { min-width: 0; }
+.component-class-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .5rem;
+}
+.component-class-choices .check:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.component-class-choices input[type="checkbox"] { flex: none; }
+.component-class-choices .check span { min-width: 0; overflow-wrap: anywhere; }
+
 .submission-mode-hint {
   display: inline-flex;
   align-items: center;

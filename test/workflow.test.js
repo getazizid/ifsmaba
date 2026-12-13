@@ -62,7 +62,7 @@ function client(base) {
     let method = 'GET';
     if (body) {
       method = 'POST';
-      if (body instanceof FormData) {
+      if (body instanceof FormData || body instanceof URLSearchParams) {
         body.set('_csrf', token);
       } else {
         body = new URLSearchParams({ _csrf: token, ...body });
@@ -411,10 +411,24 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   ])), '/admin/siswa?impor=1');
   assert.match(await admin.page('/admin/siswa?impor=1'), /Baris 3: NISN harus berisi 10 digit/);
   assert.equal((await rows(db, 'SELECT id FROM students WHERE nisn = ?', ['0000008181'])).length, 0);
-  await admin.post('/admin/nilai/komponen', { name: 'Praktik', weight: '25', class_name: 'XI-B' });
-  await admin.post('/admin/nilai/komponen', { name: 'Praktik', weight: '25', class_name: 'XI-C' });
+  const componentPath = '/admin/nilai/komponen';
+  const addComponentPage = await admin.page(componentPath + '?tambah=1&kelas=XI-B');
+  assert.match(addComponentPage, /type="checkbox" name="class_name" value="XI-B" checked/);
+  assert.match(addComponentPage, /type="checkbox" name="class_name" value="XI-C"/);
+  const addPractice = name => new URLSearchParams([
+    ['name', name], ['weight', '25'], ['class_checklist', '1'], ['class_name', 'XI-B'], ['class_name', 'XI-C']
+  ]);
+  const occupied = await rows(db, "INSERT INTO grade_components (name, weight, class_name) VALUES ('Bobot penghalang', 1, 'XI-C')");
+  assert.equal(await admin.post(componentPath, addPractice('Batch ditolak')), componentPath + '?tambah=1');
+  assert.match(await admin.page(componentPath + '?tambah=1'), /Bobot yang tersedia untuk kelas XI-C 24%/);
+  assert.equal((await rows(db, "SELECT id FROM grade_components WHERE name = 'Batch ditolak'")).length, 0);
+  await rows(db, 'DELETE FROM grade_components WHERE id = ?', [occupied.insertId]);
+
+  assert.equal(await admin.post(componentPath, { name: 'Tanpa pilihan', weight: '1', class_checklist: '1' }), componentPath + '?tambah=1');
+  assert.match(await admin.page(componentPath + '?tambah=1'), /Centang minimal satu kelas/);
+  assert.equal(await admin.post(componentPath, addPractice('Praktik')), componentPath);
   const practice = await rows(db, "SELECT id, class_name FROM grade_components WHERE name = 'Praktik' ORDER BY class_name");
-  assert.equal(practice.length, 2);
+  assert.deepEqual(practice.map(item => item.class_name), ['XI-B', 'XI-C']);
   assert.match(await admin.page('/admin/nilai/komponen?kelas=XI-B'), new RegExp('/komponen/' + practice[0].id));
   assert.doesNotMatch(await admin.page('/admin/nilai/komponen'), new RegExp('/komponen/' + practice[1].id));
   await admin.post('/admin/nilai/komponen', { name: 'Melebihi bobot', weight: '1' });

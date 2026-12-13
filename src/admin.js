@@ -91,46 +91,60 @@ async function saveComponent(db, req, id = null) {
   const name = textValue(req.body.name, 100, 'Nama komponen');
   const weight = mark(req.body.weight, 'Bobot', 0.01);
   const assignment = req.body.assignment_id ? idValue(req.body.assignment_id) : null;
-  const className = textValue(req.body.class_name, 60, 'Kelas', false);
+  const selected = req.body.class_name;
+  const choices = Array.isArray(selected) ? selected : [selected ?? ''];
+  const classNames = [...new Set(choices.map(value => textValue(value, 60, 'Kelas', false)))];
+  if (!classNames.length || (selected === undefined && req.body.class_checklist === '1')) {
+    throw new UserError('Centang minimal satu kelas atau pilih Semua kelas.');
+  }
+  if (classNames.length > 1 && (id || classNames.includes(''))) {
+    throw new UserError(id ? 'Pilih satu kelas untuk komponen ini.' : 'Pilih Semua kelas atau centang kelas yang diinginkan.');
+  }
   if (req.body.assignment_id && !assignment) throw new UserError('Tugas terhubung tidak valid.');
   await transaction(db, async conn => {
     await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
-    if (className && !(await rows(conn, 'SELECT id FROM students WHERE class_name = ? LIMIT 1', [className])).length) {
-      throw new UserError('Pilih kelas yang ada di data siswa.');
-    }
     if (id) {
       const [current] = await rows(conn, `SELECT c.class_name,
         EXISTS(SELECT 1 FROM scores WHERE component_id = c.id) AS has_scores
         FROM grade_components c WHERE c.id = ?`, [id]);
       if (!current) throw new UserError('Komponen tidak ditemukan.');
-      if (current.has_scores && current.class_name !== className) {
+      if (current.has_scores && current.class_name !== classNames[0]) {
         throw new UserError('Kelas komponen tidak bisa diubah setelah nilai diisi.');
       }
     }
-    const used = await componentWeight(conn, className, id);
-    if (used + hundredths(weight) > 10000) {
-      const remaining = (10000 - used) / 100;
-      throw new UserError(`Total bobot maksimal 100%. Bobot yang tersedia ${formatNumber(remaining)}%.`);
-    }
-    if (assignment) {
-      const [exists] = await rows(conn, "SELECT id FROM assignments WHERE id = ? AND (class_name IS NULL OR class_name = ? OR ? = '')",
-        [assignment, className, className]);
-      if (!exists) throw new UserError('Tugas terhubung tidak ditemukan.');
-      const [overlap] = await rows(conn, `SELECT id FROM grade_components WHERE assignment_id = ?
-        AND (class_name = '' OR ? = '' OR class_name = ?) AND (? IS NULL OR id <> ?) LIMIT 1`,
-      [assignment, className, className, id, id]);
-      if (overlap) throw new UserError('Tugas ini sudah terhubung ke komponen untuk kelas tersebut.');
+    const extraWeight = hundredths(weight);
+    for (const className of classNames) {
+      const scope = className ? ` untuk kelas ${className}` : '';
+      if (className && !(await rows(conn, 'SELECT id FROM students WHERE class_name = ? LIMIT 1', [className])).length) {
+        throw new UserError(`Kelas ${className} tidak ditemukan di data siswa.`);
+      }
+      const used = await componentWeight(conn, className, id);
+      if (used + extraWeight > 10000) {
+        const remaining = (10000 - used) / 100;
+        throw new UserError(`Total bobot maksimal 100%. Bobot yang tersedia${scope} ${formatNumber(remaining)}%.`);
+      }
+      if (assignment) {
+        const [exists] = await rows(conn, "SELECT id FROM assignments WHERE id = ? AND (class_name IS NULL OR class_name = ? OR ? = '')",
+          [assignment, className, className]);
+        if (!exists) throw new UserError(`Tugas terhubung tidak ditemukan${scope}.`);
+        const [overlap] = await rows(conn, `SELECT id FROM grade_components WHERE assignment_id = ?
+          AND (class_name = '' OR ? = '' OR class_name = ?) AND (? IS NULL OR id <> ?) LIMIT 1`,
+        [assignment, className, className, id, id]);
+        if (overlap) throw new UserError(`Tugas ini sudah terhubung ke komponen${scope || ' untuk kelas tersebut'}.`);
+      }
     }
     if (id) {
       const result = await rows(conn, 'UPDATE grade_components SET name = ?, weight = ?, assignment_id = ?, class_name = ? WHERE id = ?',
-        [name, weight, assignment, className, id]);
+        [name, weight, assignment, classNames[0], id]);
       if (!result.affectedRows) throw new UserError('Komponen tidak ditemukan.');
     } else {
-      await rows(conn, 'INSERT INTO grade_components (name, weight, assignment_id, class_name) VALUES (?, ?, ?, ?)',
-        [name, weight, assignment, className]);
+      const values = classNames.map(() => '(?, ?, ?, ?)').join(', ');
+      await rows(conn, `INSERT INTO grade_components (name, weight, assignment_id, class_name) VALUES ${values}`,
+        classNames.flatMap(className => [name, weight, assignment, className]));
     }
   });
-  return id ? 'Komponen diperbarui.' : 'Komponen ditambahkan.';
+  if (id) return 'Komponen diperbarui.';
+  return classNames.length > 1 ? `Komponen ditambahkan untuk ${classNames.length} kelas.` : 'Komponen ditambahkan.';
 }
 
 async function componentWeight(db, className, exclude = null) {

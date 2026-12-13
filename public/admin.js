@@ -467,6 +467,15 @@ function initAdminContent(root) {
   }
 }
 
+document.addEventListener('change', event => {
+  const choice = event.target;
+  if (!choice.matches('[data-component-classes] input[type="checkbox"]:checked')) return;
+  const group = choice.closest('[data-component-classes]');
+  for (const other of group.querySelectorAll('input[type="checkbox"]:checked')) {
+    if (Boolean(choice.value) !== Boolean(other.value)) other.checked = false;
+  }
+});
+
 initAdminContent(document);
 document.addEventListener('portal:updated', event => initAdminContent(event.target));
 

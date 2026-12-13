@@ -1,4 +1,4 @@
-<%- include('partials/admin-start', { subtitle: 'Atur komponen untuk semua kelas atau satu kelas. Total bobot maksimal 100% per kelas.', classQuery: { q } }) %>
+<%- include('partials/admin-start', { subtitle: 'Total bobot maksimal 100% per kelas.', classQuery: { q } }) %>
   <%- include('partials/modal-start', {
     modalId: 'component-form', modalTitle: edit ? 'Ubah komponen' : 'Tambah komponen',
     modalOpen: Boolean(edit || addOpen), closeHref: '/admin/nilai/komponen'
@@ -7,17 +7,38 @@
       <%- csrfField %>
       <label>Nama komponen<input name="name" value="<%= edit?.name || '' %>" maxlength="100" required></label>
       <label>Bobot (%)<input name="weight" type="number" min="0.01" max="100" step="0.01" value="<%= edit?.weight || '' %>" required></label>
-      <label>Berlaku untuk
-        <select name="class_name">
-          <option value="">Semua kelas</option>
-          <% if (edit?.class_name && !classOptions.some(item => item.class_name === edit.class_name)) { %>
-            <option value="<%= edit.class_name %>" selected><%= edit.class_name %></option>
+      <% if (edit) { %>
+        <label>Berlaku untuk
+          <select name="class_name">
+            <option value="">Semua kelas</option>
+            <% if (edit.class_name && !classOptions.some(item => item.class_name === edit.class_name)) { %>
+              <option value="<%= edit.class_name %>" selected><%= edit.class_name %></option>
+            <% } %>
+            <% for (const item of classOptions) { %>
+              <option value="<%= item.class_name %>" <%= edit.class_name === item.class_name ? 'selected' : '' %>><%= item.class_name %></option>
+            <% } %>
+          </select>
+        </label>
+      <% } else { %>
+        <input type="hidden" name="class_checklist" value="1">
+        <fieldset class="mode-choices component-class-choices" data-component-classes>
+          <legend>Berlaku untuk</legend>
+          <label class="check">
+            <input type="checkbox" name="class_name" value="" <%= selectedClass ? '' : 'checked' %>>
+            <span>Semua kelas</span>
+          </label>
+          <% if (classOptions.length) { %>
+            <div class="component-class-options">
+              <% for (const item of classOptions) { %>
+                <label class="check">
+                  <input type="checkbox" name="class_name" value="<%= item.class_name %>" <%= selectedClass === item.class_name ? 'checked' : '' %>>
+                  <span><%= item.class_name %></span>
+                </label>
+              <% } %>
+            </div>
           <% } %>
-          <% for (const item of classOptions) { %>
-            <option value="<%= item.class_name %>" <%= (edit ? edit.class_name : selectedClass) === item.class_name ? 'selected' : '' %>><%= item.class_name %></option>
-          <% } %>
-        </select>
-      </label>
+        </fieldset>
+      <% } %>
       <label>Tautkan tugas (opsional)
         <select name="assignment_id">
           <option value="">Tanpa tugas terhubung</option>
