@@ -10,7 +10,8 @@
    missingFilters.set('status', 'belum');
    const resetFilters = new URLSearchParams({ kelas: selectedClass });
    if (missingOnly) resetFilters.set('status', 'belum');
-   const formAssignments = assignments.filter(item => !selectedClass || !item.class_name || item.class_name === selectedClass);
+   const scopedClasses = typeof classScope === 'undefined' ? (selectedClass ? [selectedClass] : null) : classScope.classNames;
+   const formAssignments = assignments.filter(item => !scopedClasses || !item.class_name || scopedClasses.includes(item.class_name));
    const canAdd = !missingOnly && students.length > 0 && formAssignments.length > 0;
    const canCopy = missingOnly && assignment && progress.target > progress.collected; %>
 <% if (canAdd) { %>

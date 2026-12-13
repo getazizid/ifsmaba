@@ -1,12 +1,16 @@
 <% if (page > 1 || nextPage) { %>
-  <% const tableQuery = typeof tableState !== 'undefined' && tableState.parameters.size ? tableState.parameters + '&' : ''; %>
+  <% const options = typeof tableState !== 'undefined' ? tableState : null;
+     const classQuery = options?.context.has('kelas') && !new URLSearchParams(query).has('kelas')
+       ? 'kelas=' + encodeURIComponent(options.context.get('kelas')) + '&' : '';
+     const tableQuery = options?.parameters.size ? options.parameters + '&' : '';
+     const pageQuery = classQuery + query + tableQuery; %>
   <nav class="pager" aria-label="Paginasi">
     <% if (page > 1) { %>
-      <a class="button secondary" href="<%= base %>?<%= query %><%= tableQuery %>page=<%= page - 1 %>">Sebelumnya</a>
+      <a class="button secondary" href="<%= base %>?<%= pageQuery %>page=<%= page - 1 %>">Sebelumnya</a>
     <% } %>
     <span>Halaman <%= page %></span>
     <% if (nextPage) { %>
-      <a class="button secondary" href="<%= base %>?<%= query %><%= tableQuery %>page=<%= page + 1 %>">Berikutnya</a>
+      <a class="button secondary" href="<%= base %>?<%= pageQuery %>page=<%= page + 1 %>">Berikutnya</a>
     <% } %>
   </nav>
 <% } %>

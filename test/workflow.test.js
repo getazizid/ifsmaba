@@ -952,6 +952,58 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
     assert.match(await admin.page(path), /Urutkan dan filter kolom/);
   }
 
+  const gradeClasses = ['X-13', 'XI-12', 'Kelas xi.13', 'XII-9'];
+  await rows(db, `INSERT INTO students (nisn, name, class_name) VALUES
+    ('0000080401', 'Rombel Uji X', ?), ('0000080402', 'Rombel Uji XI A', ?),
+    ('0000080403', 'Rombel Uji XI B', ?), ('0000080404', 'Rombel Uji XII', ?)`, gradeClasses);
+  const globalRombelTask = (await rows(db, `INSERT INTO assignments (title, description, published)
+    VALUES ('Rombel Uji Umum', 'Instruksi', 1)`)).insertId;
+  await rows(db, `INSERT INTO assignments (title, description, class_name, published) VALUES
+    ('Rombel Uji XI Saja', 'Instruksi', ?, 1), ('Rombel Uji XII Saja', 'Instruksi', ?, 1)`, [gradeClasses[1], gradeClasses[3]]);
+  await rows(db, `INSERT INTO submissions (assignment_id, student_id, note, submitted_at)
+    SELECT ?, id, 'Jawaban uji rombel', UTC_TIMESTAMP() FROM students WHERE nisn IN ('0000080402', '0000080404')`, [globalRombelTask]);
+  await rows(db, `INSERT INTO grade_components (name, class_name, weight) VALUES
+    ('Rombel Uji Komponen XI', ?, 3), ('Rombel Uji Komponen XII', ?, 90)`, [gradeClasses[1], gradeClasses[3]]);
+
+  for (const path of ['/admin/siswa', '/admin/tugas', '/admin/pengumpulan', '/admin/nilai', '/admin/nilai/komponen']) {
+    const page = await admin.page(path + '?kelas=rombel-XI');
+    assert.match(page, /value="rombel-X"\s*>Semua Rombel X<\/option>/);
+    assert.match(page, /value="rombel-XI" selected>Semua Rombel XI<\/option>/);
+    assert.match(page, /value="rombel-XII"\s*>Semua Rombel XII<\/option>/);
+  }
+  for (const path of ['/admin/siswa', '/admin/nilai']) {
+    const page = await admin.page(path + '?kelas=rombel-XI&q=Rombel+Uji&urut=nama');
+    const table = page.match(/<table>[\s\S]*?<\/table>/)?.[0];
+    assert.ok(table);
+    assert.match(table, /Rombel Uji XI A[\s\S]*Rombel Uji XI B/);
+    assert.doesNotMatch(table, /000008040[14]/);
+    assert.match(table, /href="[^\"]*kelas=rombel-XI&amp;/);
+  }
+  assert.match(await admin.page('/admin/siswa?kelas=rombel-X&q=Rombel+Uji'), /0000080401/);
+  assert.match(await admin.page('/admin/siswa?kelas=rombel-XII&q=Rombel+Uji'), /0000080404/);
+  const tasksByGrade = await admin.page('/admin/tugas?kelas=rombel-XI&q=Rombel+Uji');
+  assert.match(tasksByGrade, /Rombel Uji Umum, 1 masuk/);
+  assert.match(tasksByGrade, /<strong>Rombel Uji XI Saja<\/strong>/);
+  assert.doesNotMatch(tasksByGrade, /<strong>Rombel Uji XII Saja<\/strong>/);
+  const componentsByGrade = (await admin.page('/admin/nilai/komponen?kelas=rombel-XI&q=Rombel+Uji'))
+    .match(/<table>[\s\S]*?<\/table>/)?.[0];
+  assert.ok(componentsByGrade);
+  assert.match(componentsByGrade, /Rombel Uji Komponen XI</);
+  assert.doesNotMatch(componentsByGrade, /Rombel Uji Komponen XII</);
+  const submittedByGrade = `/admin/pengumpulan?kelas=rombel-XI&tugas=${globalRombelTask}`;
+  const rombelProgress = await admin.page(submittedByGrade);
+  assert.match(rombelProgress, /Semua Rombel XI · Rombel Uji Umum/);
+  assert.match(rombelProgress, /aria-label="Pengumpulan XI-12"/);
+  assert.doesNotMatch(rombelProgress, /aria-label="Pengumpulan XII-9"/);
+  const rombelCopy = await admin.request(submittedByGrade + '&status=belum&format=wa', undefined, 'text/plain', true);
+  const rombelCopyText = await rombelCopy.text();
+  assert.match(rombelCopyText, /Rombel Uji XI B/);
+  assert.doesNotMatch(rombelCopyText, /Kelas XII-9|Kelas X-13|Rombel Uji XI A/);
+  const gradeScopedTemplate = await admin.request('/admin/nilai/template.xlsx');
+  assert.equal(gradeScopedTemplate.status, 200);
+  const gradeScopedRows = await readSheet(Buffer.from(await gradeScopedTemplate.arrayBuffer()), 'Nilai Siswa');
+  assert.deepEqual(gradeScopedRows.map(row => row[0]).filter(nisn => /^000008040/.test(nisn)).sort(), ['0000080402', '0000080403']);
+
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');
   assert.equal((await otherStudent.request('/siswa')).status, 200);

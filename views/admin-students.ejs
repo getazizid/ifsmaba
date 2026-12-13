@@ -14,7 +14,7 @@
           <option value="P" <%= edit?.gender === 'P' ? 'selected' : '' %>>Perempuan</option>
         </select>
       </label>
-      <label>Kelas<input name="class_name" value="<%= edit ? edit.class_name : selectedClass %>" maxlength="60" placeholder="Contoh: XI IPA 1" required></label>
+      <label>Kelas<input name="class_name" value="<%= edit ? edit.class_name : classOptions.some(item => item.class_name === selectedClass) ? selectedClass : '' %>" maxlength="60" placeholder="Contoh: XI IPA 1" required></label>
       <label for="student-form-password"><%= edit ? 'Kata sandi baru (opsional)' : 'Kata sandi awal (opsional)' %></label>
       <div class="password-field">
         <input id="student-form-password" name="password" type="password" minlength="6" maxlength="200" autocomplete="new-password"
@@ -100,7 +100,7 @@
       </div>
     </header>
     <form method="get" action="/admin/siswa" class="filter">
-      <%- include('partials/table-option-fields') %>
+      <%- include('partials/table-option-fields', { keepClass: true }) %>
       <label>Cari siswa<input name="q" value="<%= q %>" placeholder="Nama, NISN, atau kelas"></label>
       <button class="button secondary" type="submit">Cari</button>
       <% if (q) { %><a class="button secondary" href="/admin/siswa">Reset</a><% } %>

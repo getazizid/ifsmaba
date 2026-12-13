@@ -51,12 +51,12 @@
       <p class="muted">Pantau progres bobot yang dinilai dan nilai akhir setiap siswa.</p>
     </div>
     <div class="actions">
-      <a class="button secondary" href="/admin/nilai/komponen">Atur komponen · <%= formatNumber(weight) %>%<%= selectedClass ? '' : ' tertinggi per kelas' %></a>
+      <a class="button secondary" href="/admin/nilai/komponen">Atur komponen · <%= formatNumber(weight) %>%<%= selectedClass && !(typeof classScope !== 'undefined' && classScope.level) ? '' : ' tertinggi per kelas' %></a>
       <a class="button primary" href="/admin/nilai?impor=1" data-open-dialog="grade-import">Impor Excel</a>
     </div>
   </header>
   <form method="get" action="/admin/nilai" class="filter">
-    <%- include('partials/table-option-fields') %>
+    <%- include('partials/table-option-fields', { keepClass: true }) %>
     <label>Cari siswa<input name="q" value="<%= q %>" placeholder="Nama, NISN, atau kelas"></label>
     <button class="button secondary" type="submit">Cari</button>
     <% if (q) { %><a class="button secondary" href="/admin/nilai">Reset</a><% } %>

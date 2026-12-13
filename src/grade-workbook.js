@@ -4,6 +4,7 @@ import yauzl from 'yauzl';
 import multer from 'multer';
 import { rows, transaction } from './db.js';
 import { mark, nisnValue, textValue, UserError } from './domain.js';
+import { classCondition } from './class-scope.js';
 
 const maxRows = 2000;
 const maxUpload = 2 * 1024 * 1024;
@@ -170,25 +171,25 @@ async function gradeTargets(db, componentId, selectedClasses) {
   return { component, byClass, scope };
 }
 
-export async function gradeTemplateFor(db, componentId, selectedClasses, sessionClass) {
+export async function gradeTemplateFor(db, componentId, selectedClasses, sessionScope = null) {
   const targets = componentId ? await gradeTargets(db, componentId, selectedClasses) : null;
-  const defaultScope = sessionClass ? [sessionClass] : [];
+  const explicitScope = targets?.scope ?? selectedClasses;
   const scope = selectedClasses === undefined && !targets?.component.class_name
-    ? defaultScope
-    : (targets?.scope ?? selectedClasses);
+    ? sessionScope
+    : explicitScope?.length ? explicitScope : null;
   const ids = targets ? [...targets.byClass.values()] : [null];
-  const scopeFilter = scope.length ? `AND st.class_name IN (${scope.map(() => '?').join(', ')})` : '';
+  const scopeFilter = classCondition('st.class_name', scope);
   const students = await rows(db, `SELECT st.nisn, st.name, st.class_name, sc.score, sc.note
     FROM students st
     LEFT JOIN grade_components c
       ON c.id IN (${ids.map(() => '?').join(', ')}) AND (c.class_name = '' OR c.class_name = st.class_name)
     LEFT JOIN scores sc ON sc.student_id = st.id AND sc.component_id = c.id
-    WHERE st.active = 1 ${scopeFilter}
-    ORDER BY st.class_name, st.name, st.id LIMIT ${maxRows + 1}`, [...ids, ...scope]);
+    WHERE st.active = 1 AND ${scopeFilter.sql}
+    ORDER BY st.class_name, st.name, st.id LIMIT ${maxRows + 1}`, [...ids, ...scopeFilter.params]);
   if (students.length > maxRows) throw new UserError('Templat maksimal 2.000 siswa. Pilih lebih sedikit kelas.');
   return gradeTemplate(students, {
     componentName: targets?.component.name,
-    className: scope.length > 1 ? `${scope.length} kelas` : scope[0]
+    className: scope?.length > 1 ? `${scope.length} kelas` : scope?.[0]
   });
 }
 

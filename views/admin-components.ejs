@@ -41,7 +41,7 @@
         <p class="muted">Sisa kapasitas bobot: <%= formatNumber(Math.max(0, 100 - used)) %>%.</p>
       </div>
       <div class="actions">
-        <span class="badge accent"><%= formatNumber(used) %>% <%= selectedClass ? 'terpakai' : 'tertinggi per kelas' %></span>
+        <span class="badge accent"><%= formatNumber(used) %>% <%= selectedClass && !(typeof classScope !== 'undefined' && classScope.level) ? 'terpakai' : 'tertinggi per kelas' %></span>
         <a class="button primary" href="/admin/nilai/komponen?tambah=1" <% if (!edit) { %>data-open-dialog="component-form"<% } %>>Tambah komponen</a>
       </div>
     </header>

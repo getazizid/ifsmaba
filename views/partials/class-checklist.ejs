@@ -1,9 +1,12 @@
 <input type="hidden" name="class_checklist" value="1">
-<% const classSelection = new Set(typeof checkedClasses === 'undefined' ? [selectedClass].filter(Boolean) : checkedClasses); %>
+<% const selectedRombel = classOptions.some(item => item.class_name === selectedClass) ? selectedClass : '';
+   const classSelection = new Set(typeof checkedClasses === 'undefined' ? [selectedRombel].filter(Boolean) : checkedClasses);
+   const allowDefaultAll = typeof checkAllByDefault !== 'undefined' ? checkAllByDefault
+     : !(typeof checkedClasses === 'undefined' && typeof classScope !== 'undefined' && classScope.level); %>
 <fieldset class="mode-choices class-checklist" data-class-checklist>
   <legend><%= legend %></legend>
   <label class="check">
-    <input type="checkbox" name="class_name" value="" <%= !classSelection.size && (typeof checkAllByDefault === 'undefined' || checkAllByDefault) ? 'checked' : '' %>>
+    <input type="checkbox" name="class_name" value="" <%= !classSelection.size && allowDefaultAll ? 'checked' : '' %>>
     <span><%= typeof allLabel === 'undefined' ? 'Semua kelas' : allLabel %></span>
   </label>
   <% if (classOptions.length) { %>

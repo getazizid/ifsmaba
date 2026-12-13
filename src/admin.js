@@ -11,6 +11,7 @@ import { gradeTemplateFor, importGrades, readGradeWorkbook, uploadGradeWorkbook 
 import { checkComponentRules, componentWeight } from './grade-rules.js';
 import { moveToTrash, restoreFromTrash, trashKinds } from './trash.js';
 import { filterTableItems, tableCondition, tableOptions, tableOrder, tableRows } from './table-options.js';
+import { classCondition, classLevels, resolveClassScope } from './class-scope.js';
 
 const missing = res => res.status(404).render('error', {
   title: 'Data tidak ditemukan', message: 'Data tersebut tidak tersedia.'
@@ -52,6 +53,7 @@ async function listStudents(db, req, grades = false) {
   const q = filter(req);
   const page = pageNumber(req);
   const tableState = tableOptions(req, grades ? 'grades' : 'students', grades ? '/admin/nilai' : '/admin/siswa');
+  const scope = classCondition('st.class_name', req.classScope.classNames);
   const studentQuery = `SELECT st.id, st.nisn, st.name, st.class_name, st.gender, st.active,
      (st.password_hash IS NOT NULL) AS has_password ${grades ? `,
      (SELECT COALESCE(SUM(sc.score * c.weight / 100), 0) FROM scores sc
@@ -60,9 +62,9 @@ async function listStudents(db, req, grades = false) {
      (SELECT COALESCE(SUM(c.weight), 0) FROM scores sc
       JOIN grade_components c ON c.id = sc.component_id WHERE sc.student_id = st.id
         AND (c.class_name = '' OR c.class_name = st.class_name)) AS assessed` : ''}
-     FROM students st WHERE (? = '' OR st.class_name = ?)
+     FROM students st WHERE ${scope.sql}
      AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, st.class_name))`;
-  const students = await tableRows(db, tableState, studentQuery, [req.selectedClass, req.selectedClass, q, q, q, q],
+  const students = await tableRows(db, tableState, studentQuery, [...scope.params, q, q, q, q],
     { fallback: 't.class_name, t.name, t.id', limit: pageSize + 1, offset: pageOffset(page) });
   const { items, nextPage } = pageResult(students, page);
   return { students: items, page, nextPage, q, tableState };
@@ -268,7 +270,7 @@ const submissionsSelect = `SELECT s.id, s.note, s.drive_id, s.image_type, s.subm
 const submissionTargets = `FROM students st
   JOIN assignments a ON a.published = 1 AND (a.class_name IS NULL OR a.class_name = st.class_name)
   LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = st.id
-  WHERE st.active = 1 AND (? = '' OR st.class_name = ?) AND (? IS NULL OR a.id = ?)`;
+  WHERE st.active = 1 AND (? IS NULL OR a.id = ?)`;
 
 async function submissionImages(db, submission) {
   const items = await rows(db, `SELECT id, drive_id, image_type FROM submission_images
@@ -443,13 +445,17 @@ export function adminRoutes(db, drive, cleanup) {
     res.locals.classMenu = null;
     if (req.method === 'GET' && menu && (req.path === menu || /^\/(tugas|siswa|nilai\/komponen)\/\d+$/.test(req.path))) {
       const classes = await rows(db, 'SELECT DISTINCT class_name FROM students ORDER BY class_name');
-      const exists = value => value === '' || classes.some(item => item.class_name === value);
-      const requested = typeof req.query.kelas === 'string' && exists(req.query.kelas) ? req.query.kelas : null;
-      if (requested !== null && req.get('X-Portal-Live') !== '1') req.session.classFilter = requested;
-      req.selectedClass = requested ?? (exists(req.session.classFilter) ? req.session.classFilter : classes[0]?.class_name || '');
+      const requested = resolveClassScope(req.query.kelas, classes);
+      if (requested && req.get('X-Portal-Live') !== '1') req.session.classFilter = requested.value;
+      const scope = requested ?? resolveClassScope(req.session.classFilter, classes)
+        ?? resolveClassScope(classes[0]?.class_name || '', classes);
+      req.classScope = scope;
+      req.selectedClass = scope.value;
       res.locals.classMenu = '/admin' + menu;
       res.locals.classOptions = classes;
-      res.locals.selectedClass = req.selectedClass;
+      res.locals.classLevels = classLevels;
+      res.locals.classScope = scope;
+      res.locals.selectedClass = scope.value;
     }
     next();
   });
@@ -532,7 +538,7 @@ export function adminRoutes(db, drive, cleanup) {
   const classOrder = new Intl.Collator('id', { numeric: true });
 
   async function showAssignments(req, res) {
-    const scope = req.selectedClass;
+    const scope = req.classScope;
     const q = filter(req);
     const page = pageNumber(req);
     const groupEdit = req.query.grup === '1';
@@ -543,26 +549,30 @@ export function adminRoutes(db, drive, cleanup) {
     const condition = tableCondition(filterClass ? { ...tableState, term: '' } : tableState);
     const order = tableOrder(tableState, 't.newest_id DESC', 't.newest_id DESC');
     const classLabel = "COALESCE(a.class_name, 'Semua kelas')";
-    const submissionCount = `(SELECT COUNT(*) FROM submissions s JOIN students st ON st.id = s.student_id
-      WHERE s.assignment_id = a.id AND (a.class_name IS NOT NULL OR ? = '' OR st.class_name = ?))`;
+    const target = classCondition('a.class_name', scope.classNames);
+    const submitted = classCondition('st.class_name', scope.classNames);
+    const memberScope = `(a.class_name IS NOT NULL OR ${submitted.sql})`;
+    const submissionCount = condition => `(SELECT COUNT(*) FROM submissions s JOIN students st ON st.id = s.student_id
+      WHERE s.assignment_id = a.id AND ${condition})`;
     const [members, editTargets] = await Promise.all([
       rows(db, `SELECT t.group_key, a.id, a.title, a.class_name, a.due_at, a.submission_mode, a.published,
-        ${submissionCount} AS submission_count
+        ${submissionCount(memberScope)} AS submission_count, t.submission_count AS scoped_count
         FROM assignments a
         JOIN (
           SELECT * FROM (
             SELECT ${assignmentGroupKey} AS group_key, MAX(a.id) AS newest_id, MAX(a.title) AS title,
               MIN(${classLabel}) AS first_class, MAX(a.published) AS published, MAX(a.due_at) AS due_at,
-              SUM(${submissionCount}) AS submission_count
+              SUM(${submissionCount(scope.level ? submitted.sql : memberScope)}) AS submission_count
             FROM assignments a GROUP BY group_key
-            HAVING MAX((? = '' OR a.class_name IS NULL OR a.class_name = ?)
+            HAVING MAX((a.class_name IS NULL OR ${target.sql})
               AND (? = '' OR LOCATE(?, a.title) OR LOCATE(?, ${classLabel}))) = 1
               ${filterClass ? `AND MAX(LOCATE(?, ${classLabel}) > 0 OR (a.class_name IS NULL AND ?)) = 1` : ''}
           ) t
           WHERE ${condition.sql} ORDER BY ${order} LIMIT ? OFFSET ?
         ) t ON t.group_key = ${assignmentGroupKey}
         ORDER BY ${order}, a.class_name, a.id DESC`,
-      [scope, scope, scope, scope, scope, scope, q, q, q, ...(filterClass ? [tableState.term, Number(globalClassMatches)] : []),
+      [...submitted.params, ...submitted.params, ...target.params, q, q, q,
+        ...(filterClass ? [tableState.term, Number(globalClassMatches)] : []),
         ...condition.params, pageSize + 1, pageOffset(page)]),
       req.recordId ? assignmentEditTargets(db, req.recordId, groupEdit) : []
     ]);
@@ -575,7 +585,7 @@ export function adminRoutes(db, drive, cleanup) {
       ...group[0],
       classNames: group[0].class_name === null ? currentClasses
         : [...new Set(group.map(item => item.class_name))].sort(classOrder.compare),
-      submission_count: group.reduce((total, item) => total + Number(item.submission_count), 0),
+      submission_count: Number(group[0].scoped_count),
       members: group
     }));
     res.render('admin-assignments', {
@@ -599,15 +609,18 @@ export function adminRoutes(db, drive, cleanup) {
   router.post('/tugas/:id/hapus', findId, csrf, form('/admin/tugas', remove('assignment')));
 
   router.get('/pengumpulan', async (req, res) => {
-    const scope = req.selectedClass;
+    const scope = req.classScope.classNames;
+    const studentScope = classCondition('st.class_name', scope);
+    const assignmentScope = classCondition('a.class_name', scope);
     const assignment = idValue(req.query.tugas);
     const missingOnly = req.query.status === 'belum';
-    const targetParams = [scope, scope, assignment, assignment];
+    const scopedTargets = `${submissionTargets} AND ${studentScope.sql}`;
+    const targetParams = [assignment, assignment, ...studentScope.params];
     if (missingOnly && req.query.format === 'wa') {
       res.type('text');
       if (!assignment) return res.status(400).send('Pilih tugas terlebih dahulu.');
       const pending = await rows(db,
-        `SELECT st.name, st.class_name, a.title ${submissionTargets}
+        `SELECT st.name, st.class_name, a.title ${scopedTargets}
           AND s.id IS NULL ORDER BY st.class_name, st.name, st.nisn`, targetParams);
       if (!pending.length) return res.send('Tidak ada siswa yang belum mengumpulkan untuk filter ini.');
 
@@ -631,22 +644,24 @@ export function adminRoutes(db, drive, cleanup) {
     const offset = pageOffset(page);
     const tableState = tableOptions(req, missingOnly ? 'missing' : 'submissions', '/admin/pengumpulan');
     const submissionList = missingOnly ? [] : tableRows(db, tableState,
-      `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND (? = '' OR st.class_name = ?)
+      `${submissionsSelect} WHERE (? IS NULL OR s.assignment_id = ?) AND ${studentScope.sql}
         AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn) OR LOCATE(?, a.title))`,
-      [assignment, assignment, scope, scope, q, q, q, q], { fallback: 't.id DESC', limit: pageSize + 1, offset });
+      [assignment, assignment, ...studentScope.params, q, q, q, q], { fallback: 't.id DESC', limit: pageSize + 1, offset });
     const missingList = missingOnly && assignment ? tableRows(db, tableState,
-      `SELECT st.id, st.nisn, st.name, st.class_name ${submissionTargets}
+      `SELECT st.id, st.nisn, st.name, st.class_name ${scopedTargets}
         AND s.id IS NULL AND (? = '' OR LOCATE(?, st.name) OR LOCATE(?, st.nisn))`,
       [...targetParams, q, q, q], { fallback: 't.class_name, t.name, t.nisn', limit: pageSize + 1, offset }) : [];
     const [submissions, missingStudents, assignments, students, progressByClass] = await Promise.all([
       submissionList,
       missingList,
       rows(db, `SELECT a.id, a.title, a.published, a.class_name FROM assignments a
-        WHERE ? = '' OR a.class_name IS NULL OR a.class_name = ? OR a.id = ?
+        WHERE a.class_name IS NULL OR ${assignmentScope.sql} OR a.id = ?
         OR EXISTS (SELECT 1 FROM submissions s JOIN students st ON st.id = s.student_id
-          WHERE s.assignment_id = a.id AND st.class_name = ?) ORDER BY a.id DESC`, [scope, scope, assignment, scope]),
-      missingOnly ? [] : rows(db, "SELECT id, nisn, name FROM students WHERE ? = '' OR class_name = ? ORDER BY name, nisn", [scope, scope]),
-      rows(db, `SELECT st.class_name, COUNT(*) AS target, COUNT(s.id) AS collected ${submissionTargets}
+          WHERE s.assignment_id = a.id AND ${studentScope.sql}) ORDER BY a.id DESC`,
+      [...assignmentScope.params, assignment, ...studentScope.params]),
+      missingOnly ? [] : rows(db, `SELECT st.id, st.nisn, st.name FROM students st
+        WHERE ${studentScope.sql} ORDER BY st.name, st.nisn`, studentScope.params),
+      rows(db, `SELECT st.class_name, COUNT(*) AS target, COUNT(s.id) AS collected ${scopedTargets}
         GROUP BY st.class_name ORDER BY st.class_name`, targetParams)
     ]);
     const progress = progressByClass.reduce((summary, item) => ({
@@ -746,7 +761,8 @@ export function adminRoutes(db, drive, cleanup) {
   });
 
   async function showComponents(req, res) {
-    const scope = req.selectedClass;
+    const scope = req.classScope.classNames;
+    const classFilter = classCondition('c.class_name', scope);
     const q = filter(req);
     const page = pageNumber(req);
     const tableState = tableOptions(req, 'components', '/admin/nilai/komponen');
@@ -754,9 +770,9 @@ export function adminRoutes(db, drive, cleanup) {
       tableRows(db, tableState, `SELECT c.*, a.title AS assignment_title,
         (SELECT COUNT(*) FROM scores s WHERE s.component_id = c.id) AS score_count
         FROM grade_components c LEFT JOIN assignments a ON a.id = c.assignment_id
-        WHERE (? = '' OR c.class_name IN ('', ?))
+        WHERE (c.class_name = '' OR ${classFilter.sql})
           AND (? = '' OR LOCATE(?, c.name) OR LOCATE(?, COALESCE(NULLIF(c.class_name, ''), 'Semua kelas')) OR LOCATE(?, a.title))`,
-      [scope, scope, q, q, q, q], { fallback: 't.class_name, t.id', limit: pageSize + 1, offset: pageOffset(page) }),
+      [...classFilter.params, q, q, q, q], { fallback: 't.class_name, t.id', limit: pageSize + 1, offset: pageOffset(page) }),
       rows(db, 'SELECT id, title, class_name FROM assignments ORDER BY id DESC'),
       req.recordId ? rows(db, `SELECT c.*, (SELECT COUNT(*) FROM scores s WHERE s.component_id = c.id) AS score_count
         FROM grade_components c WHERE id = ?`, [req.recordId]) : [],
@@ -779,7 +795,7 @@ export function adminRoutes(db, drive, cleanup) {
 
   router.get('/nilai', async (req, res) => {
     const [weight, { students, q, page, nextPage, tableState }, components] = await Promise.all([
-      componentWeight(db, req.selectedClass),
+      componentWeight(db, req.classScope.classNames),
       listStudents(db, req, true),
       rows(db, 'SELECT id, name, class_name FROM grade_components ORDER BY name, class_name, id')
     ]);
@@ -806,7 +822,11 @@ export function adminRoutes(db, drive, cleanup) {
     const componentId = idValue(req.query.komponen);
     const sessionClass = typeof req.session.classFilter === 'string' ? req.session.classFilter : '';
     try {
-      const buffer = await gradeTemplateFor(db, componentId, importClassScope(req.query), sessionClass);
+      const selected = importClassScope(req.query);
+      const sessionScope = selected === undefined && classLevels.has(sessionClass)
+        ? resolveClassScope(sessionClass, await rows(db, 'SELECT DISTINCT class_name FROM students')).classNames
+        : sessionClass ? [sessionClass] : null;
+      const buffer = await gradeTemplateFor(db, componentId, selected, sessionScope);
       res.attachment('template-nilai-siswa.xlsx').type(xlsxMime).send(buffer);
     } catch (error) {
       failForm(req, res, error, '/admin/nilai?impor=1' + (componentId ? `&komponen=${componentId}` : ''));

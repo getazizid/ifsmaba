@@ -56,7 +56,7 @@
       <h1><%= title %></h1>
       <p class="subtitle"><%= subtitle %></p>
     </div>
-    <% if (classMenu && classOptions.length) { %>
+    <% if (classMenu) { %>
       <form action="<%= classMenu %>" method="get" class="scope-bar" data-live-filter>
         <%- include('table-option-fields') %>
         <% if (typeof classQuery !== 'undefined') { %>
@@ -67,6 +67,9 @@
         <label>Filter kelas
           <select name="kelas" data-auto-filter>
             <option value="" <%= selectedClass ? '' : 'selected' %>>Semua kelas</option>
+            <% for (const [value, level] of typeof classLevels === 'undefined' ? [] : classLevels) { %>
+              <option value="<%= value %>" <%= value === selectedClass ? 'selected' : '' %>>Semua Rombel <%= level %></option>
+            <% } %>
             <% for (const item of classOptions) { %>
               <option value="<%= item.class_name %>" <%= item.class_name === selectedClass ? 'selected' : '' %>><%= item.class_name %></option>
             <% } %>

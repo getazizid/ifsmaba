@@ -1,4 +1,7 @@
 <% if (typeof tableState !== 'undefined') { %>
+  <% if (typeof keepClass !== 'undefined' && keepClass && tableState.context.has('kelas')) { %>
+    <input type="hidden" name="kelas" value="<%= tableState.context.get('kelas') %>">
+  <% } %>
   <% for (const [key, value] of tableState.parameters) { %>
     <input type="hidden" name="<%= key %>" value="<%= value %>">
   <% } %>

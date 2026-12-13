@@ -8,7 +8,7 @@
   <header class="submission-progress-heading">
     <div>
       <h3 id="submission-progress-title">Progres pengumpulan</h3>
-      <p class="muted"><%= selectedClass || 'Semua kelas' %> · <%= taskLabel %></p>
+      <p class="muted"><%= typeof classScope !== 'undefined' ? classScope.label : (selectedClass || 'Semua kelas') %> · <%= taskLabel %></p>
     </div>
     <% if (target) { %>
       <span class="badge <%= remaining ? 'warning' : 'success' %>"><%= remaining ? 'Belum lengkap' : 'Semua terkumpul' %></span>
@@ -24,7 +24,7 @@
       <li><span aria-hidden="true"></span><strong><%= formatNumber(collected) %></strong> Terkumpul</li>
       <li><span aria-hidden="true"></span><strong><%= formatNumber(remaining) %></strong> Belum</li>
     </ul>
-    <% if (!selectedClass && progressByClass.length > 1) { %>
+    <% if (progressByClass.length > 1) { %>
       <ul class="submission-progress-classes" aria-label="Progres per kelas">
         <% for (const item of progressByClass) { %>
           <li>
