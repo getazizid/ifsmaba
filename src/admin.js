@@ -7,7 +7,7 @@ import { dateInput, formatDate, formatNumber, genderValue, gradeSummary, hashPas
 import { imageExtensions, imageType, uploadImageForm } from './drive.js';
 import { queueDriveRemoval } from './drive-cleanup.js';
 import { importStudents, readStudentWorkbook, studentTemplate, uploadStudentWorkbook, xlsxMime } from './student-workbook.js';
-import { gradeTemplate, importGrades, readGradeWorkbook, uploadGradeWorkbook } from './grade-workbook.js';
+import { gradeTemplateFor, importGrades, readGradeWorkbook, uploadGradeWorkbook } from './grade-workbook.js';
 
 const missing = res => res.status(404).render('error', {
   title: 'Data tidak ditemukan', message: 'Data tersebut tidak tersedia.'
@@ -97,6 +97,10 @@ function chooseClasses(body, allowMultiple = true) {
     throw new UserError(!allowMultiple ? 'Pilih satu kelas.' : 'Pilih Semua kelas atau centang kelas yang diinginkan.');
   }
   return classNames;
+}
+
+function importClassScope(values) {
+  return values.class_checklist === '1' ? chooseClasses(values).filter(Boolean) : undefined;
 }
 
 async function saveComponent(db, req, id = null) {
@@ -693,9 +697,15 @@ export function adminRoutes(db, drive, cleanup) {
     const [weight, { students, q, page, nextPage }, components] = await Promise.all([
       componentWeight(db, req.selectedClass),
       listStudents(db, req, true),
-      rows(db, `SELECT id, name, weight, class_name FROM grade_components
-        WHERE ? = '' OR class_name IN ('', ?) ORDER BY class_name, id`, [req.selectedClass, req.selectedClass])
+      rows(db, 'SELECT id, name, class_name FROM grade_components ORDER BY name, class_name, id')
     ]);
+    const selected = components.find(item => item.id === idValue(req.query.komponen));
+    const groups = Map.groupBy(components, item => item.class_name ? `class:${item.name}` : `all:${item.id}`);
+    const options = [...groups.values()].map(group => ({
+      ...group[0],
+      classes: group[0].class_name ? group.map(item => item.class_name) : null,
+      selected: group.includes(selected)
+    }));
     res.render('admin-grades', {
       title: 'Nilai siswa',
       weight: weight / 100,
@@ -703,38 +713,25 @@ export function adminRoutes(db, drive, cleanup) {
       q,
       page,
       nextPage,
-      components,
+      importOptions: options,
       importOpen: req.query.impor === '1',
-      selectedComponent: idValue(req.query.komponen)
+      preferredImportClass: selected?.class_name || req.selectedClass
     });
   });
   router.get('/nilai/template.xlsx', async (req, res) => {
     const componentId = idValue(req.query.komponen);
-    const [component] = componentId
-      ? await rows(db, 'SELECT id, name, class_name FROM grade_components WHERE id = ?', [componentId])
-      : [];
     const sessionClass = typeof req.session.classFilter === 'string' ? req.session.classFilter : '';
-    const scope = component ? (component.class_name || sessionClass) : sessionClass;
-    const students = component
-      ? await rows(db, `SELECT st.nisn, st.name, st.class_name, sc.score, sc.note
-          FROM students st
-          LEFT JOIN scores sc ON sc.student_id = st.id AND sc.component_id = ?
-          WHERE st.active = 1 AND (? = '' OR st.class_name = ?)
-          ORDER BY st.class_name, st.name, st.id LIMIT 2000`, [component.id, scope, scope])
-      : await rows(db, `SELECT st.nisn, st.name, st.class_name, NULL AS score, NULL AS note
-          FROM students st
-          WHERE st.active = 1 AND (? = '' OR st.class_name = ?)
-          ORDER BY st.class_name, st.name, st.id LIMIT 2000`, [scope, scope]);
-    const buffer = await gradeTemplate(students, {
-      componentName: component?.name,
-      className: scope
-    });
-    res.attachment('template-nilai-siswa.xlsx').type(xlsxMime).send(buffer);
+    try {
+      const buffer = await gradeTemplateFor(db, componentId, importClassScope(req.query), sessionClass);
+      res.attachment('template-nilai-siswa.xlsx').type(xlsxMime).send(buffer);
+    } catch (error) {
+      failForm(req, res, error, '/admin/nilai?impor=1' + (componentId ? `&komponen=${componentId}` : ''));
+    }
   });
   router.post('/nilai/impor', uploadBack('/admin/nilai?impor=1', {
     size: 'Berkas Excel maksimal 2 MB.', other: 'Unggah satu berkas Excel .xlsx.'
   }), uploadGradeWorkbook, csrf, form('/admin/nilai', async req =>
-    importGrades(db, idValue(req.body.component_id), await readGradeWorkbook(req.file)), '/admin/nilai?impor=1'));
+    importGrades(db, idValue(req.body.component_id), await readGradeWorkbook(req.file), importClassScope(req.body)), '/admin/nilai?impor=1'));
   router.get('/nilai/:id', findId, async (req, res) => {
     const [[student], marks] = await Promise.all([
       rows(db, 'SELECT * FROM students WHERE id = ?', [req.recordId]),

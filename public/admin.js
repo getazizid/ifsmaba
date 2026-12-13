@@ -448,6 +448,45 @@ function initAdminFileDrop(box) {
   });
 }
 
+function initGradeImport(root) {
+  const select = root.querySelector('[data-grade-template-select]');
+  const link = root.querySelector('[data-grade-template-link]');
+  if (!select || !link) return;
+  const [all, ...classes] = select.form.querySelectorAll('[data-class-checklist] input[type="checkbox"]');
+  const choices = [all, ...classes];
+
+  function updateClasses() {
+    const eligible = JSON.parse(select.selectedOptions[0]?.dataset.gradeClasses || 'null');
+    for (const input of classes) {
+      input.disabled = Boolean(eligible && !eligible.includes(input.value));
+      input.closest('label').hidden = input.disabled;
+      if (input.disabled) input.checked = false;
+    }
+    if (!choices.some(input => input.checked)) all.checked = true;
+  }
+
+  function updateTemplateLink() {
+    const selected = choices.filter(input => input.checked && !input.disabled);
+    if (!selected.length) {
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled', 'true');
+      return;
+    }
+    const params = new URLSearchParams({ class_checklist: '1' });
+    if (select.value) params.set('komponen', select.value);
+    for (const input of selected) params.append('class_name', input.value);
+    link.href = '/admin/nilai/template.xlsx?' + params;
+    link.removeAttribute('aria-disabled');
+  }
+
+  select.form.addEventListener('change', event => {
+    if (event.target === select) updateClasses();
+    updateTemplateLink();
+  });
+  updateClasses();
+  updateTemplateLink();
+}
+
 function initAdminContent(root) {
   initReview(root.querySelector('#submission-preview'));
   for (const viewer of root.querySelectorAll('[data-inline-image]')) initInlineImage(viewer);
@@ -457,14 +496,7 @@ function initAdminContent(root) {
   const scopeSelect = root.querySelector('.scope-bar select[name="kelas"]');
   if (scopeSelect?.form) scopeSelect.addEventListener('change', () => scopeSelect.form.requestSubmit());
 
-  const gradeTemplateSelect = root.querySelector('[data-grade-template-select]');
-  const gradeTemplateLink = root.querySelector('[data-grade-template-link]');
-  if (gradeTemplateSelect && gradeTemplateLink) {
-    gradeTemplateSelect.addEventListener('change', () => {
-      const id = gradeTemplateSelect.value;
-      gradeTemplateLink.href = id ? `/admin/nilai/template.xlsx?komponen=${encodeURIComponent(id)}` : '/admin/nilai/template.xlsx';
-    });
-  }
+  initGradeImport(root);
 }
 
 document.addEventListener('change', event => {
@@ -474,7 +506,7 @@ document.addEventListener('change', event => {
   for (const other of group.querySelectorAll('input[type="checkbox"]:checked')) {
     if (Boolean(choice.value) !== Boolean(other.value)) other.checked = false;
   }
-});
+}, true);
 
 initAdminContent(document);
 document.addEventListener('portal:updated', event => initAdminContent(event.target));

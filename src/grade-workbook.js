@@ -12,7 +12,7 @@ const headers = ['NISN', 'Nama', 'Kelas', 'Nilai', 'Catatan'];
 
 export const uploadGradeWorkbook = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: maxUpload + 1, files: 1, fields: 2, fieldSize: 256, parts: 4 }
+  limits: { fileSize: maxUpload + 1, files: 1, fields: maxRows + 3, fieldSize: 256, parts: maxRows + 5 }
 }).single('workbook');
 
 export function gradeTemplate(students = [], meta = {}) {
@@ -147,14 +147,58 @@ export async function readGradeWorkbook(file) {
   return entries;
 }
 
-export async function importGrades(db, componentId, entries) {
+async function gradeTargets(db, componentId, selectedClasses) {
   if (!componentId) throw new UserError('Pilih komponen nilai.');
+  const [component] = await rows(db, 'SELECT id, name, class_name FROM grade_components WHERE id = ?', [componentId]);
+  if (!component) throw new UserError('Komponen nilai tidak ditemukan.');
+
+  const targets = component.class_name && selectedClasses !== undefined
+    ? await rows(db, "SELECT id, class_name FROM grade_components WHERE class_name <> '' AND BINARY name = BINARY ?", [component.name])
+    : [component];
+  const byClass = new Map(targets.map(item => [item.class_name, item.id]));
+  const scope = selectedClasses?.length ? selectedClasses : component.class_name ? [...byClass.keys()] : [];
+  if (!component.class_name && scope.length) {
+    const classes = new Set((await rows(db, 'SELECT DISTINCT class_name FROM students')).map(item => item.class_name));
+    const unknown = scope.find(className => !classes.has(className));
+    if (unknown) throw new UserError(`Kelas ${unknown} tidak ditemukan di data siswa.`);
+  }
+  for (const className of scope) {
+    if (component.class_name && !byClass.has(className)) {
+      throw new UserError(`Komponen ${component.name} belum tersedia untuk kelas ${className}.`);
+    }
+  }
+  return { component, byClass, scope };
+}
+
+export async function gradeTemplateFor(db, componentId, selectedClasses, sessionClass) {
+  const targets = componentId ? await gradeTargets(db, componentId, selectedClasses) : null;
+  const defaultScope = sessionClass ? [sessionClass] : [];
+  const scope = selectedClasses === undefined && !targets?.component.class_name
+    ? defaultScope
+    : (targets?.scope ?? selectedClasses);
+  const ids = targets ? [...targets.byClass.values()] : [null];
+  const scopeFilter = scope.length ? `AND st.class_name IN (${scope.map(() => '?').join(', ')})` : '';
+  const students = await rows(db, `SELECT st.nisn, st.name, st.class_name, sc.score, sc.note
+    FROM students st
+    LEFT JOIN grade_components c
+      ON c.id IN (${ids.map(() => '?').join(', ')}) AND (c.class_name = '' OR c.class_name = st.class_name)
+    LEFT JOIN scores sc ON sc.student_id = st.id AND sc.component_id = c.id
+    WHERE st.active = 1 ${scopeFilter}
+    ORDER BY st.class_name, st.name, st.id LIMIT ${maxRows + 1}`, [...ids, ...scope]);
+  if (students.length > maxRows) throw new UserError('Templat maksimal 2.000 siswa. Pilih lebih sedikit kelas.');
+  return gradeTemplate(students, {
+    componentName: targets?.component.name,
+    className: scope.length > 1 ? `${scope.length} kelas` : scope[0]
+  });
+}
+
+export async function importGrades(db, componentId, entries, selectedClasses) {
   let componentName = '';
   await transaction(db, async conn => {
     await rows(conn, 'SELECT id FROM grade_config WHERE id = 1 FOR UPDATE');
-    const [component] = await rows(conn, 'SELECT id, name, class_name FROM grade_components WHERE id = ?', [componentId]);
-    if (!component) throw new UserError('Komponen nilai tidak ditemukan.');
+    const { component, byClass, scope } = await gradeTargets(conn, componentId, selectedClasses);
     componentName = component.name;
+    const allowed = new Set(scope);
 
     const nisns = entries.map(item => item.nisn);
     const placeholders = nisns.map(() => '?').join(', ');
@@ -167,18 +211,20 @@ export async function importGrades(db, componentId, entries) {
       if (!student) {
         throw new UserError(`Baris ${entry.rowNumber}: NISN ${entry.nisn} tidak ditemukan di data siswa.`);
       }
-      if (component.class_name && student.class_name !== component.class_name) {
+      if (allowed.size && !allowed.has(student.class_name)) {
+        const expected = allowed.size === 1 ? scope[0] : 'kelas yang dipilih';
         throw new UserError(
-          `Baris ${entry.rowNumber}: NISN ${entry.nisn} berada di kelas ${student.class_name}, bukan ${component.class_name}.`
+          `Baris ${entry.rowNumber}: NISN ${entry.nisn} berada di kelas ${student.class_name}, bukan ${expected}.`
         );
       }
-      updates.push({ studentId: student.id, score: entry.score, note: entry.note });
+      updates.push({ studentId: student.id, targetId: byClass.get(student.class_name) ?? byClass.get(''),
+        score: entry.score, note: entry.note });
     }
 
     updates.sort((a, b) => a.studentId - b.studentId);
-    for (const { studentId, score, note } of updates) {
+    for (const { studentId, targetId, score, note } of updates) {
       await rows(conn, `INSERT INTO scores (student_id, component_id, score, note) VALUES (?, ?, ?, COALESCE(?, ''))
-        ON DUPLICATE KEY UPDATE score = ?, note = COALESCE(?, note)`, [studentId, component.id, score, note, score, note]);
+        ON DUPLICATE KEY UPDATE score = ?, note = COALESCE(?, note)`, [studentId, targetId, score, note, score, note]);
     }
   });
   return `${entries.length} nilai untuk ${componentName} berhasil diimpor.`;

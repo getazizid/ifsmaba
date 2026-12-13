@@ -3,7 +3,7 @@
   <legend><%= legend %></legend>
   <label class="check">
     <input type="checkbox" name="class_name" value="" <%= selectedClass ? '' : 'checked' %>>
-    <span>Semua kelas</span>
+    <span><%= typeof allLabel === 'undefined' ? 'Semua kelas' : allLabel %></span>
   </label>
   <% if (classOptions.length) { %>
     <div class="class-checklist-options">

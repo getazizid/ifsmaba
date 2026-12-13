@@ -477,9 +477,13 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.deepEqual(gradeRows[0], ['NISN', 'Nama', 'Kelas', 'Nilai', 'Catatan']);
   assert.equal(gradeRows.find(r => r[0] === '0012345679')?.[3], 84);
 
-  const gradeWorkbookData = async (componentId, cells) => {
+  const gradeWorkbookData = async (componentId, cells, classes) => {
     const data = new FormData();
     data.set('component_id', String(componentId));
+    if (classes) {
+      data.set('class_checklist', '1');
+      for (const className of classes) data.append('class_name', className);
+    }
     const buf = await writeExcelFile([['NISN', 'Nama', 'Kelas', 'Nilai', 'Catatan'], ...cells]).toBuffer();
     data.set('workbook', new Blob([buf], { type: xlsxMime }), 'nilai.xlsx');
     return data;
@@ -501,6 +505,32 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   ])), '/admin/nilai?impor=1');
   assert.match(await admin.page('/admin/nilai?impor=1'), /berada di kelas XI-C, bukan XI-B/);
   assert.match(await otherStudent.page('/siswa'), /<strong>89<small> \/ 100/);
+
+  const practiceImport = '/admin/nilai?impor=1&komponen=' + practice[1].id;
+  assert.match(await admin.page(practiceImport), /Praktik · 2 kelas/);
+  const multiTemplatePath = '/admin/nilai/template.xlsx?komponen=' + practice[0].id + '&class_checklist=1';
+  const multiTemplate = await admin.request(multiTemplatePath + '&class_name=XI-B&class_name=XI-C');
+  assert.equal(multiTemplate.status, 200);
+  const multiRows = await readSheet(Buffer.from(await multiTemplate.arrayBuffer()), 'Nilai Siswa');
+  assert.equal(multiRows.find(row => row[0] === '0012345679')?.[3], 80);
+  assert.equal(multiRows.find(row => row[0] === '0000009090')?.[2], 'XI-C');
+
+  const practiceScores = [
+    ['0012345679', '', 'XI-C', 95, 'Praktik kelas B'],
+    ['0000009090', '', 'XI-B', 90, 'Praktik kelas C']
+  ];
+  assert.equal(await admin.post('/admin/nilai/impor', await gradeWorkbookData(practice[0].id, practiceScores, ['XI-B'])),
+    '/admin/nilai?impor=1');
+  assert.match(await admin.page('/admin/nilai?impor=1'), /berada di kelas XI-C, bukan XI-B/);
+  assert.equal(Number((await rows(db, 'SELECT score FROM scores WHERE student_id = 2 AND component_id = ?', [practice[0].id]))[0].score), 80);
+  assert.equal(await admin.post('/admin/nilai/impor', await gradeWorkbookData(practice[0].id, practiceScores, ['XI-B', 'XI-C'])),
+    '/admin/nilai');
+  const importedPractice = await rows(db, `SELECT st.nisn, c.class_name, sc.score FROM scores sc
+    JOIN students st ON st.id = sc.student_id JOIN grade_components c ON c.id = sc.component_id
+    WHERE c.name = 'Praktik' ORDER BY c.class_name`);
+  assert.deepEqual(importedPractice.map(item => [item.nisn, item.class_name, Number(item.score)]), [
+    ['0012345679', 'XI-B', 95], ['0000009090', 'XI-C', 90]
+  ]);
 
   // Note/link-only student submission without image (even when Drive is unavailable)
   await admin.post('/admin/tugas', { title: 'Tugas Tautan', description: 'Kirim link jawaban', class_name: 'XI-B', published: 'on' });
