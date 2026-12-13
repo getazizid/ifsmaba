@@ -12,6 +12,7 @@ import { checkComponentRules, componentWeight } from './grade-rules.js';
 import { moveToTrash, restoreFromTrash, trashKinds } from './trash.js';
 import { filterTableItems, tableCondition, tableOptions, tableOrder, tableRows } from './table-options.js';
 import { classCondition, classLevels, resolveClassScope } from './class-scope.js';
+import { absenceLabels, attendanceTotals, journalAttendance, journalRoster } from './journal-attendance.js';
 
 const missing = res => res.status(404).render('error', {
   title: 'Data tidak ditemukan', message: 'Data tersebut tidak tersedia.'
@@ -103,6 +104,26 @@ function journalValues(body) {
   }
   return [day, textValue(body.class_name, 60, 'Kelas'), textValue(body.topic, 150, 'Materi'),
     textValue(body.activities, 5000, 'Kegiatan pembelajaran'), textValue(body.follow_up, 3000, 'Catatan dan tindak lanjut', false)];
+}
+
+function saveJournal(db, req) {
+  const values = journalValues(req.body);
+  return transaction(db, async conn => {
+    let entry = null;
+    if (req.recordId) {
+      [entry] = await rows(conn, 'SELECT class_name, attendance FROM learning_journals WHERE id = ? FOR UPDATE', [req.recordId]);
+      if (!entry) throw new UserError('Jurnal pembelajaran tidak ditemukan.');
+    }
+    const attendance = await journalAttendance(conn, values[1], req.body, entry);
+    if (entry) {
+      await rows(conn, `UPDATE learning_journals SET lesson_date = ?, class_name = ?, topic = ?,
+        activities = ?, follow_up = ?, attendance = ? WHERE id = ?`, [...values, attendance, req.recordId]);
+      return 'Jurnal pembelajaran diperbarui.';
+    }
+    await rows(conn, `INSERT INTO learning_journals (lesson_date, class_name, topic, activities, follow_up, attendance)
+      VALUES (?, ?, ?, ?, ?, ?)`, [...values, attendance]);
+    return 'Jurnal pembelajaran ditambahkan.';
+  });
 }
 
 function chooseClasses(body, allowMultiple = true) {
@@ -508,33 +529,41 @@ export function adminRoutes(db, drive, cleanup) {
     if (req.recordId) {
       [entry] = await rows(db, 'SELECT * FROM learning_journals WHERE id = ?', [req.recordId]);
       if (!entry) return missing(res);
-      if (req.query.ubah !== '1') return res.render('admin-journals', { title, q, entry, edit: null, formatLesson });
+      if (req.query.ubah !== '1') {
+        const attendance = entry.attendance ? JSON.parse(entry.attendance) : null;
+        return res.render('admin-journals', { title, q, entry, edit: null, formatLesson, attendance, absenceLabels,
+          totals: attendance ? attendanceTotals(attendance) : null });
+      }
     }
     const page = pageNumber(req);
     const tableState = tableOptions(req, 'journals', journalPath);
     const scope = classCondition('class_name', req.classScope.classNames);
-    const records = await tableRows(db, tableState, `SELECT id, lesson_date, class_name, topic FROM learning_journals
-      WHERE ${scope.sql} AND (? = '' OR LOCATE(?, topic) OR LOCATE(?, class_name)
-        OR LOCATE(?, activities) OR LOCATE(?, follow_up))`, [...scope.params, q, q, q, q, q],
-    { fallback: 't.lesson_date DESC, t.id DESC', limit: pageSize + 1, offset: pageOffset(page) });
+    const [records, activeClasses] = await Promise.all([
+      tableRows(db, tableState, `SELECT id, lesson_date, class_name, topic FROM learning_journals
+        WHERE ${scope.sql} AND (? = '' OR LOCATE(?, topic) OR LOCATE(?, class_name)
+          OR LOCATE(?, activities) OR LOCATE(?, follow_up))`, [...scope.params, q, q, q, q, q],
+      { fallback: 't.lesson_date DESC, t.id DESC', limit: pageSize + 1, offset: pageOffset(page) }),
+      rows(db, 'SELECT DISTINCT class_name FROM students WHERE active = 1 ORDER BY class_name')
+    ]);
     const { items, nextPage } = pageResult(records, page);
+    const journalClasses = activeClasses.map(item => item.class_name);
+    if (entry && !journalClasses.includes(entry.class_name)) journalClasses.push(entry.class_name);
+    const journalClass = entry?.class_name || (journalClasses.includes(req.selectedClass) ? req.selectedClass : '');
+    const roster = journalClass ? await journalRoster(db, journalClass, entry) : null;
     res.render('admin-journals', { title, q, entry: null, edit: entry, journals: items, page, nextPage, tableState,
-      formatLesson, today: dateInput(new Date()).slice(0, 10) });
+      formatLesson, today: dateInput(new Date()).slice(0, 10), journalClasses, journalClass, roster, absenceLabels });
   }
 
   router.get('/jurnal', showJournals);
+  router.get('/jurnal/daftar-siswa', async (req, res) => {
+    const className = textValue(req.query.kelas, 60, 'Kelas');
+    const roster = await journalRoster(db, className);
+    if (!roster.students.length) return res.status(404).end();
+    res.render('partials/journal-roster', { roster, absenceLabels });
+  });
   router.get('/jurnal/:id', findId, showJournals);
-  router.post('/jurnal', csrf, form(journalList, async req => {
-    await rows(db, `INSERT INTO learning_journals (lesson_date, class_name, topic, activities, follow_up)
-      VALUES (?, ?, ?, ?, ?)`, journalValues(req.body));
-    return 'Jurnal pembelajaran ditambahkan.';
-  }, `${journalPath}?tambah=1`));
-  router.post('/jurnal/:id', findId, csrf, form(journalList, async req => {
-    const result = await rows(db, `UPDATE learning_journals SET lesson_date = ?, class_name = ?, topic = ?,
-      activities = ?, follow_up = ? WHERE id = ?`, [...journalValues(req.body), req.recordId]);
-    if (!result.affectedRows) throw new UserError('Jurnal pembelajaran tidak ditemukan.');
-    return 'Jurnal pembelajaran diperbarui.';
-  }, journalEdit));
+  router.post('/jurnal', csrf, form(journalList, req => saveJournal(db, req), `${journalPath}?tambah=1`));
+  router.post('/jurnal/:id', findId, csrf, form(journalList, req => saveJournal(db, req), journalEdit));
   router.post('/jurnal/:id/hapus', findId, csrf, form(journalPath, remove('journal')));
 
   router.get('/siswa', async (req, res) => {

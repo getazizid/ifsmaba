@@ -14,7 +14,7 @@ export const trashKinds = {
 const restoreColumns = {
   students: ['id', 'nisn', 'name', 'class_name', 'gender', 'active', 'password_hash'],
   assignments: ['id', 'title', 'description', 'class_name', 'due_at', 'submission_mode', 'published'],
-  learning_journals: ['id', 'lesson_date', 'class_name', 'topic', 'activities', 'follow_up'],
+  learning_journals: ['id', 'lesson_date', 'class_name', 'topic', 'activities', 'follow_up', 'attendance'],
   grade_components: ['id', 'name', 'class_name', 'weight', 'assignment_id'],
   submissions: ['id', 'assignment_id', 'student_id', 'note', 'drive_id', 'image_type', 'submitted_at'],
   submission_images: ['id', 'submission_id', 'drive_id', 'image_type', 'sort_order'],

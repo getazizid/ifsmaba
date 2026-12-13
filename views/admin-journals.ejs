@@ -22,13 +22,34 @@
         <p class="preserve"><%= entry.follow_up %></p>
       </div>
     <% } %>
+    <section class="stack attendance-detail">
+      <h3>Absensi siswa</h3>
+      <% if (attendance) { %>
+        <%- include('partials/journal-attendance-totals') %>
+        <% for (const [status, label] of Object.entries(absenceLabels)) { %>
+          <% const students = attendance.filter(student => student.status === status); %>
+          <% if (students.length) { %>
+            <div>
+              <h4><%= label %></h4>
+              <ul class="attendance-names">
+                <% for (const student of students) { %>
+                  <li><%= student.name %> <span class="muted tabular">· NISN <%= student.nisn %></span></li>
+                <% } %>
+              </ul>
+            </div>
+          <% } %>
+        <% } %>
+      <% } else { %>
+        <p class="muted">Absensi belum dicatat.</p>
+      <% } %>
+    </section>
   </section>
 <% } else { %>
   <%- include('partials/modal-start', {
     modalId: 'journal-form', modalTitle: edit ? 'Ubah jurnal' : 'Tambah jurnal',
     modalOpen: Boolean(edit || addOpen), closeHref: base
   }) %>
-    <form action="<%= base %><%= edit ? '/' + edit.id : '' %>" method="post" class="stack">
+    <form action="<%= base %><%= edit ? '/' + edit.id : '' %>" method="post" class="stack" data-journal-form>
       <%- csrfField %>
       <div class="split">
         <label>Tanggal
@@ -36,19 +57,26 @@
             min="1000-01-01" max="9999-12-31" required>
         </label>
         <label>Kelas
-          <input name="class_name" list="journal-classes" value="<%= edit?.class_name || (classScope.classNames?.length === 1 && !classScope.level ? selectedClass : '') %>"
-            maxlength="60" placeholder="Contoh: XII-9" required>
+          <select name="class_name" required>
+            <option value="">Pilih kelas</option>
+            <% for (const className of journalClasses) { %>
+              <option value="<%= className %>" <%= className === journalClass ? 'selected' : '' %>><%= className %></option>
+            <% } %>
+          </select>
         </label>
-        <datalist id="journal-classes">
-          <% for (const { class_name } of classOptions) { %><option value="<%= class_name %>"><% } %>
-        </datalist>
       </div>
+      <fieldset class="journal-attendance">
+        <legend>Absensi siswa</legend>
+        <p class="muted" data-attendance-message role="status" <%= roster ? 'hidden' : '' %>><%= journalClasses.length ? 'Pilih kelas untuk menampilkan siswa.' : 'Belum ada kelas yang memiliki siswa aktif.' %></p>
+        <button class="button secondary" type="button" data-attendance-retry hidden>Muat ulang daftar siswa</button>
+        <div data-attendance-content><% if (roster) { %><%- include('partials/journal-roster') %><% } %></div>
+      </fieldset>
       <label>Materi<input name="topic" value="<%= edit?.topic || '' %>" maxlength="150" required></label>
       <label>Kegiatan pembelajaran<textarea name="activities" rows="5" maxlength="5000" required><%= edit?.activities || '' %></textarea></label>
       <label>Catatan dan tindak lanjut (opsional)<textarea name="follow_up" rows="3" maxlength="3000"><%= edit?.follow_up || '' %></textarea></label>
       <div class="actions modal-actions">
         <a class="button secondary" href="<%= base %>" data-close-dialog>Batal</a>
-        <button class="button primary" type="submit">Simpan jurnal</button>
+        <button class="button primary" type="submit" <%= !roster || (!roster.students.length && !edit) ? 'disabled' : '' %>>Simpan jurnal</button>
       </div>
     </form>
   </dialog>

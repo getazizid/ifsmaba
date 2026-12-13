@@ -1,0 +1,7 @@
+<ul class="attendance-totals" aria-label="Rekap absensi" aria-live="polite">
+  <% for (const [status, label] of Object.entries({ hadir: 'Hadir', ...absenceLabels })) { %>
+    <li class="badge <%= status === 'hadir' ? 'success' : status === 'alpa' ? 'warning' : 'gray' %>">
+      <%= label %> <strong data-attendance-count="<%= status %>"><%= totals[status] %></strong>
+    </li>
+  <% } %>
+</ul>

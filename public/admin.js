@@ -487,6 +487,88 @@ function initGradeImport(root) {
   updateTemplateLink();
 }
 
+function initJournalAttendance(form) {
+  if (!form) return;
+  const classSelect = form.elements.class_name;
+  const content = form.querySelector('[data-attendance-content]');
+  const message = form.querySelector('[data-attendance-message]');
+  const retry = form.querySelector('[data-attendance-retry]');
+  const save = form.querySelector('button[type="submit"]');
+  const rosters = new Map();
+  if (content.firstElementChild && !save.disabled) rosters.set(classSelect.value, content.firstElementChild);
+  let request;
+
+  function setMessage(text) {
+    message.textContent = text;
+    message.hidden = !text;
+  }
+
+  async function loadRoster() {
+    request?.abort();
+    const className = classSelect.value;
+    retry.hidden = true;
+    if (rosters.has(className)) {
+      content.replaceChildren(rosters.get(className));
+      setMessage('');
+      save.disabled = false;
+      return;
+    }
+
+    content.replaceChildren();
+    save.disabled = true;
+    if (!className) {
+      setMessage('Pilih kelas untuk menampilkan siswa.');
+      return;
+    }
+
+    const controller = new AbortController();
+    request = controller;
+    setMessage('Memuat daftar siswa…');
+    try {
+      const response = await fetch('/admin/jurnal/daftar-siswa?' + new URLSearchParams({ kelas: className }), {
+        signal: controller.signal, cache: 'no-store'
+      });
+      if (response.status === 404) {
+        if (!controller.signal.aborted) setMessage('Belum ada siswa aktif di kelas ini.');
+        return;
+      }
+      if (!response.ok) throw Error('Roster unavailable');
+      const markup = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (controller.signal.aborted) return;
+      const roster = markup.querySelector('[data-journal-roster]');
+      if (!roster) throw Error('Roster unavailable');
+      rosters.set(className, roster);
+      content.replaceChildren(roster);
+      setMessage('');
+      save.disabled = false;
+    } catch {
+      if (controller.signal.aborted) return;
+      setMessage('Daftar siswa gagal dimuat.');
+      retry.hidden = false;
+    }
+  }
+
+  classSelect.addEventListener('change', loadRoster);
+  retry.addEventListener('click', loadRoster);
+  content.addEventListener('change', event => {
+    const selected = event.target;
+    const row = selected.closest('[data-attendance-row]');
+    if (!row || !selected.matches('input[type="checkbox"]')) return;
+    if (selected.checked) {
+      for (const other of row.querySelectorAll('input:checked')) {
+        if (other !== selected) other.checked = false;
+      }
+    }
+    const totals = { hadir: 0, sakit: 0, izin: 0, alpa: 0 };
+    for (const student of content.querySelectorAll('[data-attendance-row]')) {
+      totals[student.querySelector('input:checked')?.name || 'hadir']++;
+    }
+    for (const count of content.querySelectorAll('[data-attendance-count]')) {
+      count.textContent = totals[count.dataset.attendanceCount];
+    }
+  });
+}
+
 function initAdminContent(root) {
   initReview(root.querySelector('#submission-preview'));
   for (const viewer of root.querySelectorAll('[data-inline-image]')) initInlineImage(viewer);
@@ -497,6 +579,7 @@ function initAdminContent(root) {
   if (scopeSelect?.form) scopeSelect.addEventListener('change', () => scopeSelect.form.requestSubmit());
 
   initGradeImport(root);
+  initJournalAttendance(root.querySelector('[data-journal-form]'));
 }
 
 document.addEventListener('change', event => {

@@ -139,6 +139,8 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   await ensureTrashTable(setup);
   await ensureTrashTable(setup);
   await ensureLearningJournals(setup);
+  await setup.query('ALTER TABLE learning_journals DROP COLUMN attendance');
+  await ensureLearningJournals(setup);
   await ensureLearningJournals(setup);
   db = makePool({ ...connection, database: schemaName });
   const password = 'kata-sandi-admin-uji';
@@ -1056,12 +1058,39 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
     assert.deepEqual([...group.matchAll(/href="([^"]+)" aria-current="page"/g)].map(([, url]) => url), [active]);
   }
   assert.equal((await student.request('/admin/jurnal')).status, 303);
+  assert.equal((await student.request('/admin/jurnal/daftar-siswa?kelas=XII-9')).status, 303);
+  await rows(db, `INSERT INTO students (nisn, name, class_name, active) VALUES
+    ('0000080407', 'Siswa XII-9 Izin', 'XII-9', 1), ('0000080408', 'Siswa XII-9 Alpa', 'XII-9', 1),
+    ('0000080409', 'Siswa XII-9 Hadir', 'XII-9', 1), ('0000080410', 'Siswa XII-9 Nonaktif', 'XII-9', 0)`);
+  const [sick, secondSick, permitted, absent, present] = await rows(db, `SELECT id, name FROM students
+    WHERE nisn BETWEEN '0000080404' AND '0000080409' AND class_name = 'XII-9' ORDER BY nisn`);
+  const journalForm = await admin.page('/admin/jurnal?kelas=XII-9&tambah=1');
+  assert.match(journalForm, /<select name="class_name" required>[\s\S]*?<option value="XII-9" selected>/);
+  const rosterVersion = html => html.match(/name="attendance_version" value="([a-f0-9]{64})"/)?.[1];
+  const version = rosterVersion(journalForm);
+  assert.ok(version);
+  const otherRoster = await admin.page('/admin/jurnal/daftar-siswa?kelas=XII-10');
+  assert.match(otherRoster, /Siswa XII-10 Belum/);
+  assert.doesNotMatch(otherRoster, /Siswa XII-9/);
+  assert.notEqual(rosterVersion(otherRoster), version);
+  assert.doesNotMatch(journalForm, /Siswa XII-9 Nonaktif/);
   const journal = { lesson_date: '2026-12-13', class_name: 'XII-9', topic: 'Simulasi rangkaian',
-    activities: 'Percobaan rangkaian dan diskusi', follow_up: 'Latihan lanjutan besok' };
+    activities: 'Percobaan rangkaian dan diskusi', follow_up: 'Latihan lanjutan besok', attendance_version: version };
   assert.equal(await admin.post('/admin/jurnal', { ...journal, lesson_date: '2026-02-30' }), '/admin/jurnal?tambah=1');
   assert.match(await admin.page('/admin/jurnal?tambah=1'), /Tanggal pembelajaran tidak valid/);
-  assert.equal(await admin.post('/admin/jurnal', journal), '/admin/jurnal?kelas=XII-9');
-  const [savedJournal] = await rows(db, 'SELECT id FROM learning_journals WHERE topic = ?', [journal.topic]);
+  assert.equal(await admin.post('/admin/jurnal', { ...journal, sakit: sick.id, izin: sick.id }), '/admin/jurnal?tambah=1');
+  assert.match(await admin.page('/admin/jurnal?tambah=1'), /Tandai maksimal satu status/);
+  assert.equal(await admin.post('/admin/jurnal', { ...journal, attendance_version: rosterVersion(otherRoster) }), '/admin/jurnal?tambah=1');
+  assert.match(await admin.page('/admin/jurnal?tambah=1'), /Muat kembali daftar siswa/);
+  const journalData = new URLSearchParams(journal);
+  journalData.append('sakit', sick.id);
+  journalData.append('sakit', secondSick.id);
+  journalData.set('izin', permitted.id);
+  journalData.set('alpa', absent.id);
+  assert.equal(await admin.post('/admin/jurnal', journalData), '/admin/jurnal?kelas=XII-9');
+  const [savedJournal] = await rows(db, 'SELECT id, attendance FROM learning_journals WHERE topic = ?', [journal.topic]);
+  assert.deepEqual(new Map(JSON.parse(savedJournal.attendance).map(item => [item.id, item.status])),
+    new Map([[sick.id, 'sakit'], [secondSick.id, 'sakit'], [permitted.id, 'izin'], [absent.id, 'alpa'], [present.id, 'hadir']]));
   const journalPath = '/admin/jurnal/' + savedJournal.id;
   const journalTable = (await admin.page('/admin/jurnal?kelas=rombel-XII&q=Percobaan&urut=tanggal&arah=desc'))
     .match(/<table>[\s\S]*?<\/table>/)?.[0];
@@ -1069,17 +1098,26 @@ test('Alur HTTP admin dan siswa menggunakan tabel MySQL nyata', {
   assert.match(journalTable, /aria-sort="descending"/);
   assert.match(journalTable, /Simulasi rangkaian[\s\S]*?13 Desember 2026/);
   assert.doesNotMatch(await admin.page('/admin/jurnal?kelas=rombel-XI'), /Simulasi rangkaian/);
-  assert.match(await admin.page(journalPath), /Percobaan rangkaian dan diskusi[\s\S]*?Latihan lanjutan besok/);
+  const journalDetail = await admin.page(journalPath);
+  assert.match(journalDetail, /Percobaan rangkaian dan diskusi[\s\S]*?Latihan lanjutan besok/);
+  assert.match(journalDetail, /data-attendance-count="hadir">1</);
+  assert.match(journalDetail, /data-attendance-count="sakit">2</);
+  await rows(db, "UPDATE students SET class_name = 'XII-10' WHERE id = ?", [secondSick.id]);
   const editor = await admin.page(journalPath + '?ubah=1');
   assert.match(editor, /name="topic" value="Simulasi rangkaian"/);
-  assert.equal(await admin.post(journalPath, { ...journal, topic: 'Revisi simulasi rangkaian' }), '/admin/jurnal?kelas=XII-9');
+  assert.match(editor, new RegExp(`name="sakit" value="${secondSick.id}"[^>]+checked`));
+  assert.equal(await admin.post(journalPath, { ...journal, topic: 'Revisi simulasi rangkaian', attendance_version: rosterVersion(editor),
+    sakit: secondSick.id, izin: permitted.id, alpa: absent.id }), '/admin/jurnal?kelas=XII-9');
   assert.match(await admin.page(journalPath), /Revisi simulasi rangkaian/);
   assert.equal(await admin.post(journalPath + '/hapus', {}), '/admin/jurnal');
   assert.equal((await admin.request(journalPath)).status, 404);
   const [archivedJournal] = await rows(db, "SELECT id FROM trash_items WHERE kind = 'journal'");
   assert.match(await admin.page('/admin/sampah?jenis=journal'), /Revisi simulasi rangkaian/);
   assert.equal(await admin.post(`/admin/sampah/${archivedJournal.id}/pulihkan`, {}), '/admin/sampah');
-  assert.match(await admin.page(journalPath), /13 Desember 2026[\s\S]*?Percobaan rangkaian dan diskusi/);
+  const restoredJournal = await admin.page(journalPath);
+  assert.match(restoredJournal, /13 Desember 2026[\s\S]*?Percobaan rangkaian dan diskusi/);
+  assert.match(restoredJournal, /data-attendance-count="hadir">2</);
+  assert.match(restoredJournal, /<h4>Sakit<\/h4>[\s\S]*?Siswa XII-9 Belum/);
 
   // Logged-in users stay on portal across refreshes and redirects from / until explicit logout
   assert.equal((await otherStudent.request('/')).headers.get('location'), '/siswa');

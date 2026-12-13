@@ -1,0 +1,36 @@
+<div class="stack attendance-roster" data-journal-roster>
+  <input name="attendance_version" value="<%= roster.version %>" type="hidden">
+  <% if (roster.students.length) { %>
+    <%- include('journal-attendance-totals', { totals: roster.totals }) %>
+    <p class="muted hint">Centang siswa yang tidak masuk. Siswa tanpa centang dicatat hadir.</p>
+    <div class="table-wrap attendance-scroll" tabindex="0" role="region" aria-label="Daftar absensi siswa">
+      <table class="attendance-table">
+        <thead>
+          <tr>
+            <th scope="col" class="table-number">No.</th>
+            <th scope="col">Siswa</th>
+            <% for (const label of Object.values(absenceLabels)) { %><th scope="col" class="attendance-status"><%= label %></th><% } %>
+          </tr>
+        </thead>
+        <tbody>
+          <% for (const [index, student] of roster.students.entries()) { %>
+            <tr data-attendance-row>
+              <td class="table-number"><%= index + 1 %></td>
+              <th scope="row"><%= student.name %><small class="tabular">NISN <%= student.nisn %></small></th>
+              <% for (const [status, label] of Object.entries(absenceLabels)) { %>
+                <td class="attendance-status">
+                  <label class="attendance-choice">
+                    <input type="checkbox" name="<%= status %>" value="<%= student.id %>" aria-label="<%= label %> - <%= student.name %>"
+                      <%= student.status === status ? 'checked' : '' %>>
+                  </label>
+                </td>
+              <% } %>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  <% } else { %>
+    <p class="muted">Belum ada siswa aktif di kelas ini.</p>
+  <% } %>
+</div>
